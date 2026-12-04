@@ -1,5 +1,7 @@
 # Podcast → transcript, SRT and AI summary — API examples
 
+> **All 6 MD Data Tools in one place:** podcast & TikTok transcripts, viral video breakdown, PDF/OCR to Markdown, company job feeds - [apify.com/michail-data-tools](https://apify.com/michail-data-tools?utm_source=github). Pay per result, failed items are never charged.
+
 Ready-to-run examples for turning **a podcast RSS feed, an Apple Podcasts link or any MP3/MP4 URL** into:
 
 - a clean transcript with timestamps (Whisper large-v3, 99 languages, auto-detected)
