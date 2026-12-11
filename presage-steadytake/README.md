@@ -6,11 +6,15 @@ live, when you have been talking too long without a pause. After the take it giv
 report and an **Audacity/Tenacity label track** that marks the stretches where you rushed,
 so you know where to add a beat, re-record a line or make a cut.
 
+![SteadyTake demo](media/steadytake.gif)
+
+Demo video (69 s, the speaker's own phone take, blurred for privacy before publishing): [media/steadytake-demo.mp4](media/steadytake-demo.mp4)
+
 It uses four live signals from the SDK:
 
 | Signal | SDK metric | What SteadyTake does with it |
 | --- | --- | --- |
-| Talking | `TALKING` | Counts seconds since your last real pause (gaps over 0.8 s). Green, then amber at 15 s, red at 25 s: "Pause. One slow breath." |
+| Talking | `TALKING` (+ audio speech for recorded takes with sound) | Counts seconds since your last real pause (gaps over 0.8 s). Green, then amber at 15 s, red at 25 s: "Pause. One slow breath." |
 | Breathing rate | `BREATHING_RATE` | Live number and chart; after the take, stretches 4+ breaths/min above **your own** median in that take. |
 | Chest movement | `CHEST_BREATHING` | Live breathing wave, and a paced warm-up (in 5 s, out 5 s) before you hit record. |
 | Pulse | `PULSE_RATE` | Live number and chart; after the take, stretches 10+ bpm above your own median. |

@@ -26,6 +26,7 @@ There is also an example for **[Viral Video Breakdown AI](https://apify.com/mich
 | [`node/podcast.mjs`](node/podcast.mjs) | Same in Node.js |
 | [`python/tiktok_breakdown.py`](python/tiktok_breakdown.py) | Why did this TikTok go viral? Hook, structure, script template |
 | [`sentry-agent-tracing/`](sentry-agent-tracing/) | Sentry Agent Tracing for the podcast content-pack agent: before/after traces, 4.5 min → 40 s |
+| [`presage-steadytake/`](presage-steadytake/) | SteadyTake: a take coach for podcasters on Presage SmartSpectra (talking, breathing, pulse live; Audacity markers) |
 
 ```bash
 export APIFY_TOKEN=your_token
