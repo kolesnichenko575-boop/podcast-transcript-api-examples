@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SteadyTake · live</title>
+<style>
+  :root{--bg:#0f1115;--fg:#f1f3f5;--mut:#868e96;--ok:#40c057;--warn:#fab005;--bad:#fa5252;--br:#4dabf7;--pu:#f06595}
+  body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  header{display:flex;justify-content:space-between;align-items:center;padding:14px 22px;border-bottom:1px solid #222}
+  header b{font-size:18px} #status{color:var(--mut);font-size:14px}
+  main{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:16px;padding:20px}
+  .tile{background:#171a21;border-radius:14px;padding:16px 18px}
+  .tile h3{margin:0 0 6px;font-size:13px;font-weight:500;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+  .big{font-size:64px;font-weight:700;line-height:1}
+  .unit{font-size:16px;color:var(--mut);margin-left:6px;font-weight:400}
+  #cue{font-size:20px;margin-top:8px;min-height:28px}
+  .settling{opacity:.5}
+  canvas{width:100%;height:120px;display:block}
+  .wide{grid-column:1/-1}
+  #hint{color:var(--warn);min-height:22px;font-size:15px}
+  #pacer{display:flex;align-items:center;gap:18px}
+  #ball{width:70px;height:70px;border-radius:50%;background:var(--br);transform:scale(.45);transition:transform 5s ease-in-out}
+  button{background:#262b36;color:var(--fg);border:0;border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer}
+  #done{display:none}
+  footer{color:var(--mut);font-size:12px;padding:0 22px 18px}
+</style>
+</head>
+<body>
+<header><b>SteadyTake</b><span id="status">connecting…</span></header>
+<main>
+  <section class="tile">
+    <h3>Talking without a pause</h3>
+    <div><span class="big" id="run">0</span><span class="unit">s</span></div>
+    <div id="cue">&nbsp;</div>
+  </section>
+  <section class="tile">
+    <h3>Breathing rate</h3>
+    <div id="brBox"><span class="big" id="br">–</span><span class="unit">/min</span></div>
+    <canvas id="brChart" width="400" height="120"></canvas>
+  </section>
+  <section class="tile">
+    <h3>Pulse</h3>
+    <div id="puBox"><span class="big" id="pu">–</span><span class="unit">bpm</span></div>
+    <canvas id="puChart" width="400" height="120"></canvas>
+  </section>
+  <section class="tile wide">
+    <h3>Breathing (chest movement)</h3>
+    <canvas id="trace" width="1200" height="120"></canvas>
+    <div id="hint"></div>
+  </section>
+  <section class="tile wide" id="warm">
+    <h3>Warm-up before you hit record</h3>
+    <div id="pacer"><div id="ball"></div><div><div id="pacerText">Follow the circle: in 5 s, out 5 s (6 breaths a minute). Watch your measured rate settle toward it.</div><button id="pacerBtn">Start warm-up</button></div></div>
+  </section>
+  <section class="tile wide" id="done"><h3>Take finished</h3><div id="summary"></div></section>
+</main>
+<footer>Practice feedback from Presage SmartSpectra, not medical advice. Video frames are processed on this computer; this page only receives numbers.</footer>
+<script>
+const $ = (id) => document.getElementById(id);
+const series = { breathing: [], pulse: [], trace: [] };
+const WINDOW = 60; // seconds shown in charts
+function draw(canvas, pts, color, fixed) {
+  const c = canvas.getContext('2d'); const W = canvas.width, H = canvas.height;
+  c.clearRect(0, 0, W, H);
+  if (pts.length < 2) return;
+  const tMax = pts[pts.length - 1].t, tMin = tMax - WINDOW;
+  const vis = pts.filter(p => p.t >= tMin);
+  const vals = vis.map(p => p.value);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (fixed) { lo = Math.min(lo, fixed[0]); hi = Math.max(hi, fixed[1]); }
+  if (hi - lo < 1e-6) { hi += 1; lo -= 1; }
+  c.strokeStyle = color; c.lineWidth = 3; c.beginPath();
+  vis.forEach((p, i) => { const x = (p.t - tMin) / WINDOW * W, y = H - 6 - (p.value - lo) / (hi - lo) * (H - 12); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+  c.stroke();
+}
+const es = new EventSource('/events');
+es.addEventListener('hello', e => { const d = JSON.parse(e.data); $('status').textContent = (d.mode === 'live' ? 'live camera · ' : 'your recorded take · ') + d.name; if (d.mode !== 'live') $('warm').style.display = 'none'; });
+es.addEventListener('status', e => { const s = JSON.parse(e.data); if (s === 'kRunning') $('status').textContent += ' · measuring'; });
+es.addEventListener('validation', e => { const v = JSON.parse(e.data); $('hint').textContent = v.code === 'kOk' ? '' : 'Camera: ' + v.hint; });
+es.addEventListener('trace', e => { const p = JSON.parse(e.data); series.trace.push(p); if (series.trace.length > 4000) series.trace.shift(); draw($('trace'), series.trace, '#4dabf7'); });
+es.addEventListener('sample', e => {
+  const s = JSON.parse(e.data);
+  const run = Math.round(s.run || 0);
+  $('run').textContent = run;
+  const col = run >= 25 ? 'var(--bad)' : run >= 15 ? 'var(--warn)' : 'var(--ok)';
+  $('run').style.color = col;
+  $('cue').textContent = run >= 25 ? 'Pause. Take one slow breath.' : run >= 15 ? 'Land this point soon.' : run >= 1 ? 'Good pace.' : 'Listening…';
+  if (s.kind === 'breathing') { series.breathing.push(s); $('br').textContent = s.value.toFixed(0); $('brBox').className = s.stable ? '' : 'settling'; draw($('brChart'), series.breathing, '#4dabf7', [8, 20]); }
+  if (s.kind === 'pulse') { series.pulse.push(s); $('pu').textContent = s.value.toFixed(0); $('puBox').className = s.stable ? '' : 'settling'; draw($('puChart'), series.pulse, '#f06595', [60, 90]); }
+});
+es.addEventListener('sdkError', e => { const x = JSON.parse(e.data); $('hint').textContent = 'SmartSpectra: ' + x.code + ' ' + x.message; });
+es.addEventListener('done', e => {
+  const n = JSON.parse(e.data); $('done').style.display = 'block';
+  $('summary').innerHTML = `${n.markers.length} marker(s). Longest stretch without a pause: ${Math.round(n.talking.longestRun)} s. Full report and Audacity label track saved next to the take.`;
+  $('status').textContent += ' · done';
+});
+let pacing = null;
+$('pacerBtn').onclick = () => {
+  if (pacing) { clearInterval(pacing); pacing = null; $('pacerBtn').textContent = 'Start warm-up'; $('ball').style.transform = 'scale(.45)'; return; }
+  let inhale = true; const tick = () => { $('ball').style.transform = inhale ? 'scale(1)' : 'scale(.45)'; $('pacerText').textContent = inhale ? 'Breathe in…' : 'Breathe out…'; inhale = !inhale; };
+  tick(); pacing = setInterval(tick, 5000); $('pacerBtn').textContent = 'Stop warm-up';
+};
+</script>
+</body>
+</html>

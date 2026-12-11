@@ -1,0 +1,5 @@
+0 6 My own 60 s phone selfie,|read by the SmartSpectra SDK|in real time. Face blurred.
+6 19 Talking: the timer counts|seconds since my last|real pause.
+19 31 Short phrases with pauses,|so it stays green.|Past 25 s it turns red.
+31.5 44 Warm-up: slow, deep|breathing, no talking.
+44 60.6 Breathing rate settles|at about 7 per minute.

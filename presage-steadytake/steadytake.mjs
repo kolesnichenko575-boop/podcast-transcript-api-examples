@@ -1,0 +1,160 @@
+#!/usr/bin/env node
+// SteadyTake: a take coach for podcasters and video creators, built on Presage SmartSpectra.
+//
+//   steadytake live                 live camera: dashboard tells you when to pause and breathe
+//   steadytake analyze take.mp4     your own recorded take, played through the SDK in real time
+//
+// Options: --port 8787  --out ./takes  --fast (file as fast as possible)  --no-dashboard
+// API key: SMARTSPECTRA_API_KEY environment variable (never put it in code).
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createSession } from './lib/session.mjs';
+import { buildNotes, toLabelTrack, toMarkdownNotes } from './lib/coach.mjs';
+import { renderReport } from './lib/report.mjs';
+import { speechFromAudio } from './lib/audio.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+const cmd = args[0];
+const flag = (name, def) => {
+  const i = args.indexOf(`--${name}`);
+  if (i === -1) return def;
+  const v = args[i + 1];
+  return v === undefined || v.startsWith('--') ? true : v;
+};
+
+if (!['live', 'analyze'].includes(cmd) || (cmd === 'analyze' && !args[1])) {
+  console.log('Usage:\n  steadytake live [--port 8787] [--out ./takes]\n  steadytake analyze <your-take.mp4> [--fast] [--port 8787] [--out ./takes]');
+  process.exit(1);
+}
+const apiKey = process.env.SMARTSPECTRA_API_KEY;
+if (!apiKey) {
+  console.error('Set SMARTSPECTRA_API_KEY (free key at https://physiology.presagetech.com).');
+  process.exit(1);
+}
+
+const video = cmd === 'analyze' ? path.resolve(args[1]) : null;
+const outDir = path.resolve(flag('out', './takes'));
+const port = Number(flag('port', 8787));
+const realtime = !flag('fast', false);
+const name = video ? path.basename(video, path.extname(video)) : `live-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+fs.mkdirSync(outDir, { recursive: true });
+
+function probeFps(file) {
+  try {
+    const r = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=avg_frame_rate', '-of', 'csv=p=0', file]).toString().trim();
+    const [a, b] = r.split('/').map(Number);
+    return b ? a / b : a || 30;
+  } catch {
+    return 30; // ffprobe is optional
+  }
+}
+
+// ---------- live dashboard (Server-Sent Events) ----------
+const clients = new Set();
+const broadcast = (ev, data) => {
+  const msg = `event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const c of clients) c.write(msg);
+};
+let server = null;
+if (!flag('no-dashboard', false)) {
+  server = http.createServer((req, res) => {
+    if (req.url === '/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+      res.write(`event: hello\ndata: ${JSON.stringify({ mode: cmd, name })}\n\n`);
+      clients.add(res);
+      req.on('close', () => clients.delete(res));
+      return;
+    }
+    if (req.url === '/' || req.url === '/index.html') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(fs.readFileSync(path.join(here, 'public', 'index.html')));
+    }
+    res.writeHead(404).end();
+  });
+  // Bound to localhost only: the dashboard shows live vitals and is not for the network.
+  server.listen(port, '127.0.0.1', () => console.log(`Dashboard: http://localhost:${port}`));
+}
+
+// ---------- session ----------
+const samples = { breathing: [], pulse: [], talking: [], talkingSdk: [], blinking: [], breathTrace: [] };
+// Recorded takes with sound: audio speech detection backs up the SDK's visual TALKING signal.
+const speech = video && !flag('no-audio', false) ? speechFromAudio(video) : null;
+const speechAt = (t) => {
+  if (!speech) return 0;
+  const i = Math.min(speech.length - 1, Math.max(0, Math.round(t / 0.1)));
+  return speech[i].value;
+};
+if (speech) console.log(`Audio track found: talking = SDK TALKING or speech in the audio.`);
+const raw = fs.createWriteStream(path.join(outDir, `${name}.samples.jsonl`));
+const session = createSession({
+  apiKey,
+  source: video ? { type: 'file', path: video, realtime, fps: probeFps(video) } : { type: 'camera' },
+});
+
+let talkingSince = null; // live coaching: how long since the last real pause
+let lastTalkT = null;
+session.on('sample', (s0) => {
+  let s = s0;
+  if (s0.kind === 'talking') {
+    samples.talkingSdk.push(s0);
+    s = { ...s0, value: s0.value || speechAt(s0.t), sdkValue: s0.value };
+  }
+  samples[s.kind]?.push(s);
+  raw.write(JSON.stringify(s) + '\n');
+  if (s.kind === 'talking') {
+    if (s.value) {
+      if (talkingSince === null || (lastTalkT !== null && s.t - lastTalkT > 0.8)) talkingSince = s.t;
+      lastTalkT = s.t;
+    } else if (lastTalkT !== null && s.t - lastTalkT > 0.8) talkingSince = null;
+  }
+  const run = talkingSince === null ? 0 : s.t - talkingSince;
+  if (s.kind !== 'breathTrace') broadcast('sample', { ...s, run });
+  else broadcast('trace', { t: s.t, value: s.value });
+  if (s.kind === 'breathing' || s.kind === 'pulse') {
+    process.stdout.write(`\r t=${s.t.toFixed(1)}s ${s.kind === 'breathing' ? 'breathing' : 'pulse    '} ${s.value.toFixed(1)}${s.stable ? '' : ' (settling)'}   talking-run ${run.toFixed(0)}s      `);
+  }
+});
+let lastHint = '';
+session.on('validation', (v) => {
+  broadcast('validation', v);
+  if (v.code !== 'kOk' && v.hint !== lastHint) console.log(`\n[camera] ${v.code}: ${v.hint}`);
+  lastHint = v.hint;
+});
+session.on('status', (st) => broadcast('status', st));
+session.on('sdkError', (e) => {
+  console.error(`\n[SmartSpectra] ${e.code}: ${e.message}`);
+  broadcast('sdkError', e);
+  if (!e.retryable) finish(1);
+});
+session.on('end', () => finish(0));
+process.on('SIGINT', () => finish(0));
+
+let finished = false;
+async function finish(code) {
+  if (finished) return;
+  finished = true;
+  try {
+    await session.stop();
+  } catch {}
+  raw.end();
+  const notes = buildNotes(samples);
+  const base = path.join(outDir, name);
+  fs.writeFileSync(`${base}.notes.json`, JSON.stringify(notes, null, 2));
+  fs.writeFileSync(`${base}.labels.txt`, toLabelTrack(notes));
+  fs.writeFileSync(`${base}.notes.md`, toMarkdownNotes(notes, `Take notes: ${name}`));
+  fs.writeFileSync(`${base}.report.html`, renderReport(notes, samples, name));
+  broadcast('done', notes);
+  console.log(`\n\n${toMarkdownNotes(notes, `Take notes: ${name}`)}`);
+  console.log(`Saved: ${base}.report.html, .labels.txt (Audacity label track), .notes.md, .notes.json`);
+  setTimeout(() => {
+    server?.close();
+    process.exit(code);
+  }, 500);
+}
+
+session.start();
+console.log(video ? `Reading ${path.basename(video)} ${realtime ? 'in real time' : 'as fast as possible'}…` : 'Camera on. Ctrl+C to stop.');
