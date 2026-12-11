@@ -1,5 +1,7 @@
 # SteadyTake: a take coach for podcasters, built on Presage SmartSpectra
 
+Write-up on DEV: [SteadyTake: my camera tells me when I've been talking too long without a breath](https://dev.to/kolesnichenko575boop/steadytake-my-camera-tells-me-when-ive-been-talking-too-long-without-a-breath-42b9)
+
 SteadyTake watches **your own** camera (or a take you recorded of yourself) through the
 [Presage SmartSpectra SDK](https://github.com/Presage-Security/SmartSpectra) and tells you,
 live, when you have been talking too long without a pause. After the take it gives you a
