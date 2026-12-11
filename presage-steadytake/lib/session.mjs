@@ -56,6 +56,7 @@ export function createSession({ apiKey, source, metrics = DEFAULT_METRICS, telem
     out.emit('sample', {
       kind,
       t: toSec(m.timestamp),
+      tsUs: Number(m.timestamp),
       value: valueKey === 'detected' ? (m.detected ? 1 : 0) : Number(m[valueKey]),
       stable: Boolean(m.stable),
       confidence: m.confidence === undefined ? null : Number(m.confidence),
