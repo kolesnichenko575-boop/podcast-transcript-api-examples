@@ -108,7 +108,7 @@ def panel(t):
     # talking run
     run = talking_run(t)
     col = BAD if run >= 25 else WARN if run >= 15 else OK
-    cue = "Pause. One slow breath." if run >= 25 else "Land this point soon." if run >= 15 else "Good pace." if run > 0 else "Listening…"
+    cue = "Pause. One slow breath." if run >= 25 else "Land this point soon." if run >= 15 else "Good pace." if run >= 1 else "Listening…"
     d.rounded_rectangle((16, 84, PW - 16, 230), 14, fill=TILE)
     d.text((32, 94), "TALKING WITHOUT A PAUSE", font=F_XS, fill=MUT)
     d.text((32, 116), f"{run:4.0f} s", font=F_BIG, fill=col)
@@ -145,13 +145,16 @@ import tempfile
 cap_filters = ""
 tmpdir = tempfile.mkdtemp()
 for i, (a, b, text) in enumerate(CAPTIONS):
-    tf = os.path.join(tmpdir, f"cap{i}.txt")
-    open(tf, "w", encoding="utf-8").write(text.replace("|", "\n"))
-    cap_filters += (
-        f",drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:textfile={tf}:"
-        f"fontsize=22:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=12:"
-        f"x=(w-text_w)/2:y=h-text_h-40:line_spacing=6:enable='between(t,{a},{b})'"
-    )
+    lines = text.split("|")
+    for j, line in enumerate(lines):
+        tf = os.path.join(tmpdir, f"cap{i}_{j}.txt")
+        open(tf, "w", encoding="utf-8").write(line.strip())
+        from_bottom = 40 + (len(lines) - 1 - j) * 30
+        cap_filters += (
+            f",drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:textfile={tf}:"
+            f"fontsize=19:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=6:"
+            f"x=(w-text_w)/2:y=h-{from_bottom}-text_h:enable='between(t,{a},{b})'"
+        )
 
 proc = subprocess.Popen([
     "ffmpeg", "-loglevel", "error", "-y",

@@ -85,7 +85,7 @@ es.addEventListener('sample', e => {
   $('run').textContent = run;
   const col = run >= 25 ? 'var(--bad)' : run >= 15 ? 'var(--warn)' : 'var(--ok)';
   $('run').style.color = col;
-  $('cue').textContent = run >= 25 ? 'Pause. Take one slow breath.' : run >= 15 ? 'Land this point soon.' : run > 0 ? 'Good pace.' : 'Listening…';
+  $('cue').textContent = run >= 25 ? 'Pause. Take one slow breath.' : run >= 15 ? 'Land this point soon.' : run >= 1 ? 'Good pace.' : 'Listening…';
   if (s.kind === 'breathing') { series.breathing.push(s); $('br').textContent = s.value.toFixed(0); $('brBox').className = s.stable ? '' : 'settling'; draw($('brChart'), series.breathing, '#4dabf7', [8, 20]); }
   if (s.kind === 'pulse') { series.pulse.push(s); $('pu').textContent = s.value.toFixed(0); $('puBox').className = s.stable ? '' : 'settling'; draw($('puChart'), series.pulse, '#f06595', [60, 90]); }
 });
