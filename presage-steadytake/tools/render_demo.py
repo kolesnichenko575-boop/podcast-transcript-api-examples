@@ -7,6 +7,7 @@ signal, not a re-computed one.
     python3 render_demo.py take.mp4 takes/take.samples.jsonl takes/take.notes.json out.mp4 [--blur]
 
 --blur heavily blurs the camera side, for sharing a demo without showing the speaker's face.
+--captions FILE adds captions over the camera side: one per line, "start end text" (seconds, | = line break).
 
 Needs: Pillow, ffmpeg on PATH.
 """
@@ -19,6 +20,12 @@ from PIL import Image, ImageDraw, ImageFont
 
 video, samples_path, notes_path, out = sys.argv[1:5]
 BLUR = "--blur" in sys.argv[5:]
+CAPTIONS = []
+if "--captions" in sys.argv:
+    for line in open(sys.argv[sys.argv.index("--captions") + 1], encoding="utf-8"):
+        if line.strip():
+            a, b, text = line.strip().split(" ", 2)
+            CAPTIONS.append((float(a), float(b), text))
 H = 720
 PW = 560  # panel width
 FPS = 10
@@ -132,11 +139,25 @@ def panel(t):
     return im
 
 
+import os
+import tempfile
+
+cap_filters = ""
+tmpdir = tempfile.mkdtemp()
+for i, (a, b, text) in enumerate(CAPTIONS):
+    tf = os.path.join(tmpdir, f"cap{i}.txt")
+    open(tf, "w", encoding="utf-8").write(text.replace("|", "\n"))
+    cap_filters += (
+        f",drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:textfile={tf}:"
+        f"fontsize=22:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=12:"
+        f"x=(w-text_w)/2:y=h-text_h-40:line_spacing=6:enable='between(t,{a},{b})'"
+    )
+
 proc = subprocess.Popen([
     "ffmpeg", "-loglevel", "error", "-y",
     "-i", video,
     "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{PW}x{H}", "-r", str(FPS), "-i", "-",
-    "-filter_complex", f"[0:v]scale=-2:{H},setsar=1,fps=30{',boxblur=luma_radius=40:luma_power=3:chroma_radius=20:chroma_power=2' if BLUR else ''}[v];[1:v]fps=30[p];[v][p]hstack=inputs=2[out]",
+    "-filter_complex", f"[0:v]scale=-2:{H},setsar=1,fps=30{',boxblur=luma_radius=40:luma_power=3:chroma_radius=20:chroma_power=2' if BLUR else ''}{cap_filters}[v];[1:v]fps=30[p];[v][p]hstack=inputs=2[out]",
     "-map", "[out]", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", "-t", f"{dur:.2f}", out,
 ], stdin=subprocess.PIPE)
 n = int(dur * FPS) + 1
