@@ -50,7 +50,7 @@ export function renderReport(notes, samples, name) {
 
   const svg = `<svg viewBox="0 0 ${W} 380" width="100%" role="img" aria-label="Timeline of talking, breathing rate and pulse">
   ${bands}
-  <text x="${x0}" y="34" class="lbl">Talking (dark = talking, gaps = pauses)</text>${talk}
+  <text x="${x0}" y="34" class="lbl">Talking (dark = talking, gaps = pauses; SDK TALKING signal, plus audio speech when the take has sound)</text>${talk}
   ${lineChart(samples.breathing, { x0, w, dur, y: 100, h: 100, color: '#1c7ed6', label: 'Breathing rate', unit: 'breaths/min' })}
   ${lineChart(samples.pulse, { x0, w, dur, y: 240, h: 100, color: '#c2255c', label: 'Pulse', unit: 'bpm' })}
   ${ticks.join('')}

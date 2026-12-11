@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { createSession } from './lib/session.mjs';
 import { buildNotes, toLabelTrack, toMarkdownNotes } from './lib/coach.mjs';
 import { renderReport } from './lib/report.mjs';
+import { speechFromAudio } from './lib/audio.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -79,7 +80,15 @@ if (!flag('no-dashboard', false)) {
 }
 
 // ---------- session ----------
-const samples = { breathing: [], pulse: [], talking: [], blinking: [], breathTrace: [] };
+const samples = { breathing: [], pulse: [], talking: [], talkingSdk: [], blinking: [], breathTrace: [] };
+// Recorded takes with sound: audio speech detection backs up the SDK's visual TALKING signal.
+const speech = video && !flag('no-audio', false) ? speechFromAudio(video) : null;
+const speechAt = (t) => {
+  if (!speech) return 0;
+  const i = Math.min(speech.length - 1, Math.max(0, Math.round(t / 0.1)));
+  return speech[i].value;
+};
+if (speech) console.log(`Audio track found: talking = SDK TALKING or speech in the audio.`);
 const raw = fs.createWriteStream(path.join(outDir, `${name}.samples.jsonl`));
 const session = createSession({
   apiKey,
@@ -88,7 +97,12 @@ const session = createSession({
 
 let talkingSince = null; // live coaching: how long since the last real pause
 let lastTalkT = null;
-session.on('sample', (s) => {
+session.on('sample', (s0) => {
+  let s = s0;
+  if (s0.kind === 'talking') {
+    samples.talkingSdk.push(s0);
+    s = { ...s0, value: s0.value || speechAt(s0.t), sdkValue: s0.value };
+  }
   samples[s.kind]?.push(s);
   raw.write(JSON.stringify(s) + '\n');
   if (s.kind === 'talking') {

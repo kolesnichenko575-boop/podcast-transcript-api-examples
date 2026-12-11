@@ -42,8 +42,12 @@ export function createSession({ apiKey, source, metrics = DEFAULT_METRICS, telem
 
   let t0 = null; // first timestamp (µs) seen in this session
   const seen = new Set(); // kind:timestamp, the SDK repeats recent samples in each packet
+  // For a recorded take the SDK stamps samples with the video's own playback position,
+  // so seconds = position in the take (lines up with the editor). For the camera we
+  // count from the first sample.
   const toSec = (ts) => {
     const n = Number(ts);
+    if (source.type === 'file') return n / 1e6;
     if (t0 === null) t0 = n;
     return (n - t0) / 1e6;
   };
