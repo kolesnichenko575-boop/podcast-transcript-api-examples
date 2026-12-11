@@ -1,0 +1,17 @@
+{
+  "name": "steadytake",
+  "version": "0.1.0",
+  "description": "A take coach for podcasters and video creators: SmartSpectra reads breathing, pulse and talking from your own camera or recorded take, live, and marks where you rushed.",
+  "type": "module",
+  "bin": { "steadytake": "./steadytake.mjs" },
+  "scripts": {
+    "analyze": "node steadytake.mjs analyze",
+    "live": "node steadytake.mjs live",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@smartspectra/node-sdk": "3.5.0"
+  },
+  "license": "MIT"
+}

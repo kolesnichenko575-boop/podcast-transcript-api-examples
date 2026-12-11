@@ -1,0 +1,5 @@
+node_modules/
+takes/
+*.mp4
+*.mov
+.env
