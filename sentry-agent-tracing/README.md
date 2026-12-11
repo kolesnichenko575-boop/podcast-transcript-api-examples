@@ -21,7 +21,7 @@ My **Podcast Pack Agent** turns one podcast episode into a ready-to-post content
 
 Same tokens (~21–23K) and the same cost (~$0.13 per episode) in every version.
 
-Demo video: [`demo.mp4`](demo.mp4) · Write-up on DEV: *(link)*
+Demo video: [`demo.mp4`](demo.mp4) · Write-up on DEV: [My podcast agent slept through 76% of every run](https://dev.to/kolesnichenko575boop/my-podcast-agent-slept-through-76-of-every-run-sentry-traces-took-it-from-45-minutes-to-40-5g9l)
 
 ![before](03-before-waterfall.jpg)
 ![parallel](06-parallel-waterfall.jpg)
