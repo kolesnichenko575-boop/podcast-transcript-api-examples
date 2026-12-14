@@ -1,0 +1,2 @@
+56.20	65.70	Out of air: 10s of talking with no breath-in. Add a breath before this line ends
+84.80	92.50	Pulse up to 95 bpm (your median 76)

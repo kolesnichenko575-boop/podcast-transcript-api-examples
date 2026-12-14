@@ -1,79 +1,133 @@
-# SteadyTake: a take coach for podcasters, built on Presage SmartSpectra
+# SteadyTake: a take coach that watches your chest, not your words
 
+Built on the [Presage SmartSpectra SDK](https://github.com/Presage-Security/SmartSpectra).
 Write-up on DEV: [SteadyTake: my camera tells me when I've been talking too long without a breath](https://dev.to/kolesnichenko575boop/steadytake-my-camera-tells-me-when-ive-been-talking-too-long-without-a-breath-42b9)
 
-SteadyTake watches **your own** camera (or a take you recorded of yourself) through the
-[Presage SmartSpectra SDK](https://github.com/Presage-Security/SmartSpectra) and tells you,
-live, when you have been talking too long without a pause. After the take it gives you a
-report and an **Audacity/Tenacity label track** that marks the stretches where you rushed,
-so you know where to add a beat, re-record a line or make a cut.
+You can hear when you stop *pausing*. You can't hear when you stop *breathing*. A camera can:
+your chest stops rising. SteadyTake watches **your own** camera (or a take you recorded of
+yourself) and counts, live, **how long you have been talking since your last breath-in**,
+taken from the SDK's chest-movement trace. After the take it writes a report and an
+**Audacity/Tenacity label track** with an "Out of air" marker on every stretch where you
+ran your lungs empty, so you know which line to re-record or where to add a breath.
 
-![SteadyTake demo](media/steadytake.gif)
+![SteadyTake: the counter turns red after 9 s of talking with no breath-in](media/dashboard-out-of-air.jpg)
 
-Demo video (69 s, the speaker's own phone take, blurred for privacy before publishing): [media/steadytake-demo.mp4](media/steadytake-demo.mp4)
+Demo video (2:32, a screen recording of this dashboard while the SDK read my own phone take;
+face cropped and sound removed before publishing): [media/steadytake-demo.mp4](media/steadytake-demo.mp4)
 
-It uses four live signals from the SDK:
-
-| Signal | SDK metric | What SteadyTake does with it |
-| --- | --- | --- |
-| Talking | `TALKING` (+ audio speech for recorded takes with sound) | Counts seconds since your last real pause (gaps over 0.8 s). Green, then amber at 15 s, red at 25 s: "Pause. One slow breath." |
-| Breathing rate | `BREATHING_RATE` | Live number and chart; after the take, stretches 4+ breaths/min above **your own** median in that take. |
-| Chest movement | `CHEST_BREATHING` | Live breathing wave, and a paced warm-up (in 5 s, out 5 s) before you hit record. |
-| Pulse | `PULSE_RATE` | Live number and chart; after the take, stretches 10+ bpm above your own median. |
-
-A long talking run that overlaps a breathing climb becomes a **"Rushed"** marker.
-Only samples the SDK marks as `stable` are used for markers; unstable ones are drawn
-dashed and labelled "settling".
-
-> Practice feedback only. SteadyTake makes no medical claims and gives no diagnosis.
-> All baselines are the speaker's own medians in the same take.
-
-## Run it
-
-Requirements: Node.js 20+ (24 recommended), Linux x64/ARM64 (glibc 2.35+), macOS Apple
-Silicon or Windows x64, a free API key from
-[physiology.presagetech.com](https://physiology.presagetech.com) (the free tier includes
-about 50 minutes of measurement), and `ffprobe` (optional, to read the frame rate).
+## Try it in one minute, no key, no camera
 
 ```bash
 cd presage-steadytake
 npm install
+node steadytake.mjs replay examples/demo-take.samples.jsonl
+# open http://localhost:8787
+```
+
+`replay` streams the numbers the SDK emitted during my demo run (no video is in the repo)
+through the same coaching code and dashboard, at the speed they were recorded, then writes
+the report and label track. The originals from that run are in [examples/](examples/).
+
+## Run it on yourself
+
+Requirements: Node.js 20+ (24 recommended), Linux x64/ARM64 (glibc 2.35+), macOS Apple
+Silicon or Windows x64, a free API key from
+[physiology.presagetech.com](https://physiology.presagetech.com) (the free tier includes
+about 50 minutes of measurement), and `ffmpeg`/`ffprobe` (optional: frame rate and audio).
+
+```bash
 export SMARTSPECTRA_API_KEY=...        # never commit it
 
-# Live, with your webcam. Open the dashboard at http://localhost:8787
-node steadytake.mjs live
-
-# Your own recorded take, played through the SDK in real time
-node steadytake.mjs analyze my-take.mp4
+node steadytake.mjs live                     # your webcam, dashboard at http://localhost:8787
+node steadytake.mjs analyze my-take.mp4      # a take you recorded, played through the SDK in real time
+node steadytake.mjs live --amber 5 --red 8   # stricter thresholds (defaults 6 s and 9 s)
+npm test                                     # coaching logic, no key needed
 ```
 
 Phone videos: convert to an upright 30 fps file first, so rotation metadata does not
-confuse the face tracker:
+confuse the face tracker: `ffmpeg -i phone.mov -vf "scale=-2:720,fps=30" my-take.mp4`.
+Sit still, face and chest in the frame, light in front of you.
 
-```bash
-ffmpeg -i phone.mov -vf "scale=-2:720,fps=30" -an my-take.mp4
-```
+Outputs, in `./takes/`:
 
-Outputs, next to each other in `./takes/`:
-
-- `<name>.report.html`: timeline of talking, breathing rate and pulse, with markers
+- `<name>.report.html`: timeline of talking, breath-ins, breathing rate and pulse, with markers
 - `<name>.labels.txt`: Audacity/Tenacity label track (File → Import → Labels)
 - `<name>.notes.md`: plain-text take notes (paste into your episode doc)
-- `<name>.notes.json`, `<name>.samples.jsonl`: everything the SDK emitted, for your own tools
+- `<name>.samples.jsonl`: everything the SDK emitted, for `replay`, `tools/validate.mjs` or your own tools
 
-Tests for the coaching logic (no camera or key needed): `npm test`.
+## What it does with each signal
 
-Demo video: `tools/render_demo.py` puts the take and the live panel side by side, drawn
-only from the samples the SDK emitted during the run.
+| Signal | SDK metric | What SteadyTake does with it |
+| --- | --- | --- |
+| Chest movement | `CHEST_BREATHING` (`breathing.upperTrace`) | **Finds each breath-in** (green dots). Drives the main counter "talking since your last breath": amber at 6 s, red at 9 s. |
+| Talking | `TALKING`, plus speech in the audio track for recorded takes | Decides when the counter runs: only while you speak. A real rest (2.5 s of silence) also resets it. |
+| Breathing rate | `BREATHING_RATE` | Live number and chart, grey until the SDK marks it `stable`. |
+| Pulse | `PULSE_RATE` | Live number and chart; after the take, stretches 10+ bpm above your own median. |
+| Picture checks | `validationStatus` | Hints such as "hold still" or "too dark" shown live. |
+
+### From a chest trace to breath-ins (`lib/breaths.mjs`)
+
+The trace has no fixed scale: the same breath gives different numbers for different people,
+cameras and shirts. So every threshold is relative to you:
+
+1. smooth the trace over 0.3 s;
+2. measure the spread of **your own** last 20 s (90th minus 10th percentile);
+3. a breath-in is a rise of at least 30 % of that spread followed by a fall of the same size;
+4. once a few breaths are known, a rise smaller than 35 % of your usual one is ignored, so a
+   still chest while you talk does not produce fake breaths.
+
+An "Out of air" marker is a stretch of at least 9 s with no breath-in during which you were
+talking at least 70 % of the time. A quiet pause with no breathing is never flagged.
+
+![How it fits together](media/architecture.png)
+
+## Does it work? Checking it against what really happened
+
+I recorded the demo take to a script, so I know what happened in each part. Run the check yourself:
+
+```bash
+node tools/validate.mjs examples/demo-take.samples.jsonl examples/demo-take.segments.json
+```
+
+| Part of the take | Breath-ins found | SteadyTake rate | SDK `BREATHING_RATE` | SDK `TALKING` caught (vs audio) |
+| --- | --- | --- | --- | --- |
+| 1. sitting quietly (3–20 s) | 3 | 15.9 /min | still settling | – |
+| 2. slow breathing, aiming for 6 /min (20–51 s) | 4 | 6.8 /min | 8.7 /min | – |
+| 3. talking fast, barely pausing (52–81 s) | 3 | 7.7 /min | 6.5 /min | 13 % of speech |
+| 4. short phrases, a breath after each (85–112 s) | 3 | 6.2 /min | 6.0 /min | 5 % of speech |
+| 5. slow breathing again (112–151 s) | 4 | 9.6 /min | 7.3 /min | – |
+
+What this says, honestly:
+- SteadyTake's breath-ins and the SDK's own rate agree within about 2 breaths a minute in
+  every part, and both land near the 6 a minute I was aiming for in part 2. I paced myself
+  by counting in my head, so part 5 is probably me, not the tool.
+- In part 3 the longest stretch of talking with no breath-in was 10 s, and it is the one
+  "Out of air" marker in the take (0:56–1:06).
+- **The SDK's visual `TALKING` signal caught only 5–13 % of my speech** on a phone at arm's
+  length (4 % on an earlier close-up). That is why, for recorded takes with sound, talking
+  also comes from the audio, and why the main signal is the chest, which the SDK reads well.
+  Live mode uses the SDK signal alone.
+
+Limits: one person, one camera, one room. Sit still: big head or arm movement shows up on
+the chest trace. It is a practice tool, not a measuring instrument.
+
+## How the demo video was made
+
+- `tools/record_dashboard.mjs`: runs `analyze` on the take and screen-records the real
+  dashboard with Playwright (not a SteadyTake dependency).
+- `tools/compose_demo.sh`: puts the recording on top, and below it the take cropped to
+  shoulders and chest (the SDK read the full frame), the audio as a waveform (no sound),
+  and captions.
 
 ## How it uses the SDK
 
 - `lib/session.mjs`: `new SmartSpectraSDK({ requestedMetrics: [CHEST_BREATHING, BREATHING_RATE, PULSE_RATE, TALKING, BLINKING], enableTelemetry: false })`,
   then `useCamera(CameraSelection.default)` for live or `useFile(path, { interframeDelayMs })`
   for a recorded take at real-time speed. `metrics` packets are decoded with
-  `decodeMetrics()`, de-duplicated by timestamp and streamed to the dashboard.
-- `validationStatus` hints ("face too far", "too dark"…) are shown live so you can fix the shot.
+  `decodeMetrics()` and de-duplicated by timestamp.
+- `lib/breaths.mjs`: breath-ins from the chest trace (online and offline).
 - `lib/coach.mjs`: pure functions that turn samples into talking runs, climbs and markers.
+- `lib/replay.mjs`: replays a saved session without the SDK.
 - `public/index.html`: the live dashboard (Server-Sent Events, bound to 127.0.0.1 only).
 
 ## Consent and data handling
@@ -85,14 +139,15 @@ only from the samples the SDK emitted during the run.
   indicator stays on while it runs. Ctrl+C stops it.
 - **Where frames go:** video frames are processed by the SmartSpectra SDK on your
   machine. SteadyTake does not upload video. The SDK contacts Presage to check the API
-  key and download its models; SDK telemetry (session summaries, no frames or vitals,
-  per Presage's docs) is **turned off** here with `enableTelemetry: false`.
+  key, download its models and count usage; SDK telemetry is **turned off** here with
+  `enableTelemetry: false`.
 - **What is stored:** only numbers (timestamps, rates, talking yes/no) in `./takes/` on
   your disk. No video is copied. Nothing is sent to any other service.
 - **Retention and deletion:** the files stay until you delete them; delete the
   `./takes/` folder to remove everything.
-- **Dashboard:** served on `127.0.0.1` only, so it is not visible on your network.
+- **The example files** in `examples/` are numbers from my own take, published with my consent.
 - **No AI service:** SteadyTake does not send anything to an LLM.
+- **Not medical:** no diagnosis, no treatment claims, no medical decisions. Practice feedback only.
 
 ## License
 
