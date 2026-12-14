@@ -2,7 +2,7 @@
 import { fmtTime } from './coach.mjs';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const COLORS = { rushed: '#d9480f', 'long-run': '#e8a33d', 'breathing-up': '#1c7ed6', 'pulse-up': '#c2255c' };
+const COLORS = { 'no-breath': '#e03131', rushed: '#d9480f', 'long-run': '#e8a33d', 'breathing-up': '#1c7ed6', 'pulse-up': '#c2255c' };
 
 function lineChart(points, { x0, w, dur, y, h, color, label, unit }) {
   const vals = points.map((p) => p.value).filter(Number.isFinite);
@@ -44,13 +44,17 @@ export function renderReport(notes, samples, name) {
   const talk = notes.talking.runs
     .map((r) => `<rect x="${X(r.start)}" y="40" width="${Math.max(1, X(r.end) - X(r.start))}" height="18" rx="3" fill="#495057"/>`)
     .join('');
+  // green ticks: every breath-in SteadyTake found on the SDK's chest trace
+  const breathTicks = (notes.breaths?.times ?? [])
+    .map((t) => `<line x1="${X(t)}" x2="${X(t)}" y1="62" y2="74" stroke="#2f9e44" stroke-width="2"/>`)
+    .join('');
   const ticks = [];
   const step = dur > 600 ? 60 : dur > 120 ? 30 : 10;
   for (let t = 0; t <= dur; t += step) ticks.push(`<text x="${X(t)}" y="368" class="axis" text-anchor="middle">${fmtTime(t)}</text>`);
 
   const svg = `<svg viewBox="0 0 ${W} 380" width="100%" role="img" aria-label="Timeline of talking, breathing rate and pulse">
   ${bands}
-  <text x="${x0}" y="34" class="lbl">Talking (dark = talking, gaps = pauses; SDK TALKING signal, plus audio speech when the take has sound)</text>${talk}
+  <text x="${x0}" y="34" class="lbl">Talking (dark = talking, gaps = pauses; SDK TALKING signal, plus audio speech when the take has sound) · green ticks = breath-ins on the chest trace</text>${talk}${breathTicks}
   ${lineChart(samples.breathing, { x0, w, dur, y: 100, h: 100, color: '#1c7ed6', label: 'Breathing rate', unit: 'breaths/min' })}
   ${lineChart(samples.pulse, { x0, w, dur, y: 240, h: 100, color: '#c2255c', label: 'Pulse', unit: 'bpm' })}
   ${ticks.join('')}
@@ -74,6 +78,8 @@ h1{font-size:22px;margin:0 0 4px}.muted{color:#868e96;font-size:12px}.lbl{font-s
 <div class="cards">
 <div class="card">Length<b>${fmtTime(notes.duration)}</b></div>
 <div class="card">Talking<b>${fmtTime(notes.talking.seconds)}</b></div>
+<div class="card">Breath-ins seen<b>${notes.breaths?.count ?? '–'}</b></div>
+<div class="card">Longest talking with no breath<b>${notes.breaths?.longestWithoutWhileTalking ? Math.round(notes.breaths.longestWithoutWhileTalking) + ' s' : '–'}</b></div>
 <div class="card">Longest stretch without a pause<b>${Math.round(notes.talking.longestRun)} s</b></div>
 <div class="card">Median breathing<b>${notes.breathing.median ?? '–'} /min</b></div>
 <div class="card">Median pulse<b>${notes.pulse.median ?? '–'} bpm</b></div>
