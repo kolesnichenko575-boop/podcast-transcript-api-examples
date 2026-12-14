@@ -102,10 +102,19 @@ export function breathlessRuns(talking, breaths, { minSec = 12, talkShare = 0.7,
     const a = ins[k];
     const b = ins[k + 1];
     if (b - a < minSec) continue;
+    // trim to the talking inside the gap: a quiet stretch at either end is not "out of air"
+    let first = null;
+    let last = null;
     let talk = 0;
-    let n = 0;
-    for (let t = a; t < b; t += step, n++) talk += talkingAt(t);
-    if (n && talk / n >= talkShare) runs.push({ start: a, end: b, seconds: b - a });
+    for (let t = a; t < b; t += step) {
+      if (talkingAt(t)) {
+        talk++;
+        if (first === null) first = t;
+        last = t + step;
+      }
+    }
+    if (first === null || last - first < minSec) continue;
+    if (talk * step >= talkShare * (last - first)) runs.push({ start: first, end: last, seconds: last - first });
   }
   return runs;
 }

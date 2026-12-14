@@ -93,6 +93,7 @@ export function buildNotes(s, opts = {}) {
   for (const r of runs) {
     const len = r.end - r.start;
     if (len < o.longRunSec) continue;
+    if (airless.some((a) => overlaps(a, r))) continue; // already marked as "out of air
     const fast = br.spans.find((c) => overlaps(c, r));
     markers.push({
       start: r.start,
