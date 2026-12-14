@@ -30,7 +30,7 @@
 <header><b>SteadyTake</b><span id="status">connecting…</span></header>
 <main>
   <section class="tile">
-    <h3>Talking since your last breath</h3>
+    <h3 id="mainTitle">Talking since your last breath</h3>
     <div><span class="big" id="run">0</span><span class="unit">s</span></div>
     <div id="cue">&nbsp;</div>
     <div id="sub" style="color:var(--mut);font-size:14px">since last pause: 0 s · breaths seen: 0</div>
@@ -62,7 +62,7 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const series = { breathing: [], pulse: [], trace: [], breaths: [] };
-let AMBER = 6, RED = 9; // seconds of talking with no breath-in on the chest trace
+let AMBER = 6, RED = 9, GATE = 'talking'; // seconds of talking with no breath-in on the chest trace
 const WINDOW = 60; // seconds shown in charts
 function draw(canvas, pts, color, fixed) {
   const c = canvas.getContext('2d'); const W = canvas.width, H = canvas.height;
@@ -80,7 +80,7 @@ function draw(canvas, pts, color, fixed) {
   return { tMin, lo, hi, W, H, c };
 }
 const es = new EventSource('/events');
-es.addEventListener('hello', e => { const d = JSON.parse(e.data); if (d.amber) AMBER = d.amber; if (d.red) RED = d.red; $('status').textContent = (d.mode === 'live' ? 'live camera · ' : 'your recorded take · ') + d.name; if (d.mode !== 'live') $('warm').style.display = 'none'; });
+es.addEventListener('hello', e => { const d = JSON.parse(e.data); if (d.amber) AMBER = d.amber; if (d.red) RED = d.red; if (d.gate) GATE = d.gate; if (GATE === 'breath') $('mainTitle').textContent = 'Since your last breath-in'; $('status').textContent = (d.mode === 'live' ? 'live camera · ' : 'your recorded take · ') + d.name; if (d.mode !== 'live') $('warm').style.display = 'none'; });
 es.addEventListener('status', e => { const s = JSON.parse(e.data); if (s === 'kRunning') $('status').textContent += ' · measuring'; });
 es.addEventListener('validation', e => { const v = JSON.parse(e.data); $('hint').textContent = v.code === 'kOk' ? '' : 'Camera: ' + v.hint; });
 const talkPts = [];
@@ -89,7 +89,7 @@ function drawTimeline() {
   if (!talkPts.length) return;
   const tMax = talkPts[talkPts.length - 1].t, tMin = tMax - WINDOW, X = (t) => (t - tMin) / WINDOW * W;
   for (let i = 1; i < talkPts.length; i++) {
-    const a = talkPts[i - 1], b = talkPts[i]; if (b.t < tMin || !a.value) continue;
+    const a = talkPts[i - 1], b = talkPts[i]; if (b.t < tMin || (!a.value && GATE !== 'breath')) continue;
     c.fillStyle = a.noBreath >= RED ? '#fa5252' : a.noBreath >= AMBER ? '#fab005' : '#495057';
     c.fillRect(X(a.t), 8, Math.max(1, X(b.t) - X(a.t)) + 0.5, 22);
   }
@@ -111,8 +111,9 @@ es.addEventListener('sample', e => {
   const nb = Math.round(s.noBreath || 0), run = Math.round(s.run || 0);
   $('run').textContent = nb;
   $('run').style.color = nb >= RED ? 'var(--bad)' : nb >= AMBER ? 'var(--warn)' : 'var(--ok)';
-  $('cue').textContent = nb >= RED ? 'Out of air. Pause and breathe in.' : nb >= AMBER ? 'Land this sentence, then breathe.' : run >= 1 ? 'Good: you are breathing as you talk.' : 'Listening…';
-  $('sub').textContent = `since last pause: ${run} s · breaths seen: ${series.breaths.length}`;
+  const steady = GATE === 'breath' ? series.breaths.length > 0 : run >= 1;
+  $('cue').textContent = nb >= RED ? 'Out of air. Pause and breathe in.' : nb >= AMBER ? 'Land this sentence, then breathe.' : steady ? 'Good: you are breathing as you talk.' : (GATE === 'breath' ? 'Waiting for your first breath-in…' : 'Listening…');
+  $('sub').textContent = GATE === 'breath' ? `live camera · breaths seen: ${series.breaths.length}` : `since last pause: ${run} s · breaths seen: ${series.breaths.length}`;
   if (s.kind === 'breathing') { series.breathing.push(s); $('br').textContent = s.value.toFixed(0); $('brBox').className = s.stable ? '' : 'settling'; draw($('brChart'), series.breathing, '#4dabf7', [8, 20]); }
   if (s.kind === 'pulse') { series.pulse.push(s); $('pu').textContent = s.value.toFixed(0); $('puBox').className = s.stable ? '' : 'settling'; draw($('puChart'), series.pulse, '#f06595', [60, 90]); }
 });

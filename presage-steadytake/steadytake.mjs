@@ -17,6 +17,7 @@ import { renderReport } from './lib/report.mjs';
 import { speechFromAudio } from './lib/audio.mjs';
 import { createBreathDetector } from './lib/breaths.mjs';
 import { createReplay } from './lib/replay.mjs';
+import { createMic } from './lib/mic.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -29,7 +30,7 @@ const flag = (name, def) => {
 };
 
 if (!['live', 'analyze', 'replay'].includes(cmd) || (cmd !== 'live' && !args[1])) {
-  console.log('Usage:\n  steadytake live [--port 8787] [--out ./takes]\n  steadytake analyze <your-take.mp4> [--fast] [--port 8787] [--out ./takes]\n  steadytake replay <take.samples.jsonl> [--fast]   (no camera, no API key)');
+  console.log('Usage:\n  steadytake live [--mic "<microphone name>"] [--camera <id>] [--port 8787] [--out ./takes]\n  steadytake analyze <your-take.mp4> [--fast] [--port 8787] [--out ./takes]\n  steadytake replay <take.samples.jsonl> [--fast]   (no camera, no API key)');
   process.exit(1);
 }
 const apiKey = process.env.SMARTSPECTRA_API_KEY;
@@ -48,6 +49,20 @@ const realtime = !flag('fast', false);
 const amber = Number(flag('amber', 6));
 const red = Number(flag('red', 9));
 const restSec = 2.5; // a silence this long is a real rest, even if no breath-in was seen
+// What starts the counter. 'talking': only while you speak (needs a talking signal: the audio of a
+// recorded take, or the SDK's TALKING). 'breath': time since your last breath-in, talking or not.
+// Live mode defaults to 'breath' because the SDK's visual TALKING caught only 5-13 % of speech in
+// my tests and many desktops have no microphone; any breath-in resets the counter.
+// Live talking from a microphone: --mic "<device name>" (needs ffmpeg). With a mic, live mode
+// works like a recorded take; without one it falls back to the breath-only counter.
+const micName = cmd === 'live' ? flag('mic', null) : null;
+const mic = micName ? createMic(String(micName), { ffmpeg: String(flag('ffmpeg', 'ffmpeg')) }) : null;
+if (mic) console.log(`Microphone: ${micName} (talking = SDK TALKING or sound on the mic; nothing is recorded).`);
+const gate = String(flag('gate', cmd === 'live' && !mic ? 'breath' : 'talking'));
+if (!['talking', 'breath'].includes(gate)) {
+  console.error('--gate must be talking or breath');
+  process.exit(1);
+}
 const name = replayFile ? path.basename(replayFile).replace(/\.samples\.jsonl$/, '') + '.replay' : video ? path.basename(video, path.extname(video)) : `live-${new Date().toISOString().replace(/[:.]/g, '-')}`;
 fs.mkdirSync(outDir, { recursive: true });
 
@@ -72,7 +87,7 @@ if (!flag('no-dashboard', false)) {
   server = http.createServer((req, res) => {
     if (req.url === '/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-      res.write(`event: hello\ndata: ${JSON.stringify({ mode: cmd, name, amber, red })}\n\n`);
+      res.write(`event: hello\ndata: ${JSON.stringify({ mode: cmd, name, amber, red, gate })}\n\n`);
       clients.add(res);
       req.on('close', () => clients.delete(res));
       return;
@@ -102,7 +117,7 @@ const session = replayFile
   ? createReplay(replayFile, { realtime })
   : (await import('./lib/session.mjs')).createSession({
       apiKey,
-      source: video ? { type: 'file', path: video, realtime, fps: probeFps(video) } : { type: 'camera' },
+      source: video ? { type: 'file', path: video, realtime, fps: probeFps(video) } : { type: 'camera', id: flag('camera', null) },
     });
 const breathDetector = createBreathDetector();
 let lastBreathT = null; // start of your last breath-in, from the chest trace
@@ -110,13 +125,15 @@ let lastBreathT = null; // start of your last breath-in, from the chest trace
 let talkingSince = null; // how long since the last real pause (gaps over 0.8 s)
 let speakingSince = null; // start of the current speaking stretch (only a rest of restSec ends it)
 let lastTalkT = null;
+let firstT = null;
 session.on('sample', (s0) => {
   let s = s0;
   if (s0.kind === 'talking') {
     samples.talkingSdk.push(s0);
-    s = { ...s0, value: s0.value || speechAt(s0.t), sdkValue: s0.value };
+    s = { ...s0, value: s0.value || (mic ? mic.speaking() : speechAt(s0.t)), sdkValue: s0.value };
   }
   samples[s.kind]?.push(s);
+  if (firstT === null) firstT = s.t;
   raw.write(JSON.stringify(s) + '\n');
   if (s.kind === 'talking') {
     if (s.value) {
@@ -138,7 +155,14 @@ session.on('sample', (s0) => {
   const run = talkingSince === null ? 0 : s.t - talkingSince;
   // The main number: how long you have been talking since the chest trace last showed a breath-in.
   // A short gap between words does not reset it: only a breath-in (or a real rest) does.
-  const noBreath = speakingSince === null ? 0 : Math.max(0, s.t - Math.max(speakingSince, lastBreathT ?? speakingSince));
+  const noBreath =
+    gate === 'breath'
+      ? lastBreathT === null
+        ? 0 // nothing to measure from until the first breath-in is seen
+        : Math.max(0, s.t - lastBreathT)
+      : speakingSince === null
+        ? 0
+        : Math.max(0, s.t - Math.max(speakingSince, lastBreathT ?? speakingSince));
   if (s.kind !== 'breathTrace') broadcast('sample', { ...s, run, noBreath });
   else broadcast('trace', { t: s.t, value: s.value });
   if (s.kind === 'breathing' || s.kind === 'pulse') {
@@ -164,11 +188,12 @@ let finished = false;
 async function finish(code) {
   if (finished) return;
   finished = true;
+  mic?.stop();
   try {
     await session.stop();
   } catch {}
   raw.end();
-  const notes = buildNotes(samples, { noBreathSec: red });
+  const notes = buildNotes(samples, { noBreathSec: red, airGate: gate });
   const base = path.join(outDir, name);
   fs.writeFileSync(`${base}.notes.json`, JSON.stringify(notes, null, 2));
   fs.writeFileSync(`${base}.labels.txt`, toLabelTrack(notes));

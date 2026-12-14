@@ -79,7 +79,11 @@ export function buildNotes(s, opts = {}) {
   const pr = climbs(s.pulse ?? [], o.climbPulse, o.minClimbSec);
 
   const breaths = detectBreaths(s.breathTrace ?? []);
-  const airless = s.breathTrace?.length ? breathlessRuns(s.talking ?? [], breaths, { minSec: o.noBreathSec }) : [];
+  // airGate 'breath' (live default): any stretch with no breath-in counts, talking or not,
+  // measured from the first breath-in seen.
+  const breathOnly = o.airGate === 'breath';
+  const airTalking = breathOnly ? (s.breathTrace ?? []).filter((p) => breaths.length && p.t >= breaths[0].start).map((p) => ({ t: p.t, value: 1 })) : s.talking ?? [];
+  const airless = s.breathTrace?.length ? breathlessRuns(airTalking, breaths, { minSec: o.noBreathSec, talkShare: breathOnly ? 0 : 0.7 }) : [];
 
   const markers = [];
   for (const a of airless) {
@@ -87,7 +91,9 @@ export function buildNotes(s, opts = {}) {
       start: a.start,
       end: a.end,
       type: 'no-breath',
-      label: `Out of air: ${Math.round(a.seconds)}s of talking with no breath-in. Add a breath before this line ends`,
+      label: breathOnly
+        ? `Out of air: ${Math.round(a.seconds)}s with no breath-in. Add a breath here`
+        : `Out of air: ${Math.round(a.seconds)}s of talking with no breath-in. Add a breath before this line ends`,
     });
   }
   for (const r of runs) {

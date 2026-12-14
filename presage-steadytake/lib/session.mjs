@@ -96,7 +96,11 @@ export function createSession({ apiKey, source, metrics = DEFAULT_METRICS, telem
     const interframeDelayMs = source.realtime ? Math.round(1000 / (source.fps || 30)) : 0;
     sdk.useFile(source.path, { interframeDelayMs });
   } else {
-    sdk.useCamera(CameraSelection.default);
+    // --camera <id> picks a camera by the id SmartSpectraSDK.availableCameras() reports
+    // (Windows and Linux cameras do not report front/back). Default: the system default camera.
+    const cams = SmartSpectraSDK.availableCameras?.() ?? [];
+    if (cams.length) console.log('Cameras: ' + cams.map((c) => `${c.id} (${c.name ?? c.label ?? 'camera'})`).join(', '));
+    sdk.useCamera(source.id ? CameraSelection.byId(String(source.id)) : CameraSelection.default);
   }
 
   let started = false;
