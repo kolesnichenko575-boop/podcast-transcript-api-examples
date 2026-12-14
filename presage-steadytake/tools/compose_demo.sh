@@ -14,9 +14,15 @@ CAPDIR=$(mktemp -d)
 i=0
 while read -r a b txt; do
   [ -z "${a:-}" ] && continue
-  i=$((i+1))
-  printf '%s' "$txt" | tr '|' '\n' > "$CAPDIR/c$i.txt"
-  DT="$DT,drawtext=fontfile=$FONT:textfile=$CAPDIR/c$i.txt:x=(w-text_w)/2:y=142:fontsize=26:line_spacing=8:fontcolor=white:box=1:boxcolor=0x000000@0.55:boxborderw=8:enable='between(t,$a,$b)'"
+  # one drawtext per line ("|" splits lines); a newline inside drawtext shows as a box glyph
+  IFS='|' read -ra LINES <<< "$txt"
+  n=0
+  for line in "${LINES[@]}"; do
+    i=$((i+1)); n=$((n+1))
+    printf '%s' "$line" > "$CAPDIR/c$i.txt"
+    y=$((112 + n * 38))
+    DT="$DT,drawtext=fontfile=$FONT:textfile=$CAPDIR/c$i.txt:x=(w-text_w)/2:y=$y:fontsize=26:fontcolor=white:box=1:boxcolor=0x000000@0.55:boxborderw=6:enable='between(t,$a,$b)'"
+  done
 done < "$CAP"
 LBL="drawtext=fontfile=$FONT:text='audio waveform (sound removed)':x=12:y=6:fontsize=16:fontcolor=0x868e96"
 ffmpeg -nostdin -y -loglevel error \
@@ -25,7 +31,7 @@ ffmpeg -nostdin -y -loglevel error \
   -filter_complex "
     [0:v]fps=30,scale=1280:720,setsar=1[top];
     [1:v]fps=30,crop=$CROP,scale=-2:240,crop=320:240,setsar=1[chest];
-    [1:a]aformat=channel_layouts=mono,volume=3,showwaves=s=960x100:mode=cline:rate=30:colors=#4dabf7:scale=sqrt,setsar=1[wave];
+    [1:a]aformat=channel_layouts=mono,volume=3,showwaves=s=960x100:mode=cline:rate=30:colors=0x4dabf7:scale=sqrt:draw=full,setsar=1[wave];
     color=c=0x0f1115:s=960x240:r=30:d=$DUR[bg];
     [bg][wave]overlay=0:30:shortest=1,$LBL$DT[mid];
     [chest][mid]hstack[bottom];
