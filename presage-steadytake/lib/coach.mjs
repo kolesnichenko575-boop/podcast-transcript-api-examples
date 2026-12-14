@@ -1,6 +1,7 @@
 // Pure analysis: turns SmartSpectra samples into "take notes" a host can act on.
 // No medical meaning. Everything is relative to the speaker's own median in the same take.
 import { detectBreaths, breathlessRuns } from './breaths.mjs';
+import { phraseAt } from './transcript.mjs';
 
 export const DEFAULTS = {
   mergeGapSec: 0.8, // talking gaps shorter than this are breaths between words, not pauses
@@ -87,11 +88,15 @@ export function buildNotes(s, opts = {}) {
 
   const markers = [];
   for (const a of airless) {
+    const phrase = o.words ? phraseAt(o.words, a.start, a.end) : null;
     markers.push({
+      phrase,
       start: a.start,
       end: a.end,
       type: 'no-breath',
-      label: breathOnly
+      label: phrase
+        ? `Out of air on "${phrase}": ${Math.round(a.seconds)}s of talking with no breath-in. Breathe before this line`
+        : breathOnly
         ? `Out of air: ${Math.round(a.seconds)}s with no breath-in. Add a breath here`
         : `Out of air: ${Math.round(a.seconds)}s of talking with no breath-in. Add a breath before this line ends`,
     });

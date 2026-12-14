@@ -18,6 +18,7 @@ import { speechFromAudio } from './lib/audio.mjs';
 import { createBreathDetector } from './lib/breaths.mjs';
 import { createReplay } from './lib/replay.mjs';
 import { createMic } from './lib/mic.mjs';
+import { loadWords } from './lib/transcript.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -30,7 +31,7 @@ const flag = (name, def) => {
 };
 
 if (!['live', 'analyze', 'replay'].includes(cmd) || (cmd !== 'live' && !args[1])) {
-  console.log('Usage:\n  steadytake live [--mic "<microphone>"] [--camera <id> | --dshow "<camera>" [--record take.mp4]] [--port 8787] [--out ./takes]\n  steadytake analyze <your-take.mp4> [--fast] [--port 8787] [--out ./takes]\n  steadytake replay <take.samples.jsonl> [--fast]   (no camera, no API key)');
+  console.log('Usage:\n  steadytake live [--mic "<microphone>"] [--camera <id> | --dshow "<camera>" [--record take.mp4]] [--port 8787] [--out ./takes]\n  steadytake analyze <your-take.mp4> [--transcript words.json] [--fast] [--port 8787] [--out ./takes]\n  steadytake replay <take.samples.jsonl> [--fast]   (no camera, no API key)');
   process.exit(1);
 }
 const apiKey = process.env.SMARTSPECTRA_API_KEY;
@@ -203,7 +204,9 @@ async function finish(code) {
     await session.stop();
   } catch {}
   raw.end();
-  const notes = buildNotes(samples, { noBreathSec: red, airGate: gate });
+  // --transcript words.json (tools/transcribe.py or a Deepgram response): markers name the line
+  const words = flag('transcript', null) ? loadWords(path.resolve(String(flag('transcript')))) : null;
+  const notes = buildNotes(samples, { noBreathSec: red, airGate: gate, words });
   const base = path.join(outDir, name);
   fs.writeFileSync(`${base}.notes.json`, JSON.stringify(notes, null, 2));
   fs.writeFileSync(`${base}.labels.txt`, toLabelTrack(notes));
