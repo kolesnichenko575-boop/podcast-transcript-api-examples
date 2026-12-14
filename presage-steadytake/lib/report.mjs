@@ -7,10 +7,14 @@ const COLORS = { 'no-breath': '#e03131', rushed: '#d9480f', 'long-run': '#e8a33d
 function lineChart(points, { x0, w, dur, y, h, color, label, unit }) {
   const vals = points.map((p) => p.value).filter(Number.isFinite);
   if (!vals.length) return `<text x="${x0}" y="${y + h / 2}" class="muted">${label}: no data</text>`;
-  const lo = Math.floor(Math.min(...vals) - 2);
-  const hi = Math.ceil(Math.max(...vals) + 2);
+  // Scale to the 2nd-98th percentile so one glitch sample does not flatten the whole chart;
+  // anything outside is drawn at the edge.
+  const sorted = [...vals].sort((a, b) => a - b);
+  const q = (f) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(f * (sorted.length - 1))))];
+  const lo = Math.floor(q(0.02) - 2);
+  const hi = Math.ceil(q(0.98) + 2);
   const X = (t) => x0 + (t / dur) * w;
-  const Y = (v) => y + h - ((v - lo) / (hi - lo)) * h;
+  const Y = (v) => y + h - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * h;
   const segs = [];
   let cur = [];
   let curStable = null;
