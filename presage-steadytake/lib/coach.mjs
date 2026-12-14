@@ -1,5 +1,6 @@
 // Pure analysis: turns SmartSpectra samples into "take notes" a host can act on.
 // No medical meaning. Everything is relative to the speaker's own median in the same take.
+import { detectBreaths, breathlessRuns } from './breaths.mjs';
 
 export const DEFAULTS = {
   mergeGapSec: 0.8, // talking gaps shorter than this are breaths between words, not pauses
@@ -7,6 +8,7 @@ export const DEFAULTS = {
   climbBreathing: 4, // breaths/min above the take's median
   climbPulse: 10, // beats/min above the take's median
   minClimbSec: 6, // how long a climb must last to be worth a marker
+  noBreathSec: 12, // talking this long with no breath-in on the chest trace: "out of air"
 };
 
 export const median = (xs) => {
@@ -76,7 +78,18 @@ export function buildNotes(s, opts = {}) {
   const br = climbs(s.breathing ?? [], o.climbBreathing, o.minClimbSec);
   const pr = climbs(s.pulse ?? [], o.climbPulse, o.minClimbSec);
 
+  const breaths = detectBreaths(s.breathTrace ?? []);
+  const airless = s.breathTrace?.length ? breathlessRuns(s.talking ?? [], breaths, { minSec: o.noBreathSec }) : [];
+
   const markers = [];
+  for (const a of airless) {
+    markers.push({
+      start: a.start,
+      end: a.end,
+      type: 'no-breath',
+      label: `Out of air: ${Math.round(a.seconds)}s of talking with no breath-in. Add a breath before this line ends`,
+    });
+  }
   for (const r of runs) {
     const len = r.end - r.start;
     if (len < o.longRunSec) continue;
@@ -121,6 +134,7 @@ export function buildNotes(s, opts = {}) {
     breathing: { median: round(br.base), stableShare: round(stableShare(s.breathing), 2), samples: s.breathing?.length ?? 0 },
     pulse: { median: round(pr.base), stableShare: round(stableShare(s.pulse), 2), samples: s.pulse?.length ?? 0 },
     blinks: blinkCount,
+    breaths: { count: breaths.length, times: breaths.map((b) => round(b.start)), longestWithoutWhileTalking: round(Math.max(0, ...airless.map((a) => a.seconds))) },
     markers: markers.map((m) => ({ ...m, start: round(m.start), end: round(m.end) })),
   };
 }
@@ -145,6 +159,7 @@ export function toMarkdownNotes(notes, title = 'Take notes') {
   const lines = [`# ${title}`, ''];
   lines.push(`- Length: ${fmtTime(notes.duration)}, talking ${fmtTime(notes.talking.seconds)}, longest stretch without a pause ${Math.round(notes.talking.longestRun)}s`);
   if (notes.breathing.median !== null) lines.push(`- Your median breathing rate in this take: ${notes.breathing.median}/min`);
+  if (notes.breaths?.count) lines.push(`- Breath-ins seen on the chest trace: ${notes.breaths.count}${notes.breaths.longestWithoutWhileTalking ? `; longest talking stretch with no breath-in ${Math.round(notes.breaths.longestWithoutWhileTalking)}s` : ''}`);
   if (notes.pulse.median !== null) lines.push(`- Your median pulse in this take: ${notes.pulse.median} bpm`);
   lines.push('', '## Markers', '');
   if (!notes.markers.length) lines.push('No markers: steady take.');

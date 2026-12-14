@@ -30,9 +30,10 @@
 <header><b>SteadyTake</b><span id="status">connecting…</span></header>
 <main>
   <section class="tile">
-    <h3>Talking without a pause</h3>
+    <h3>Talking since your last breath</h3>
     <div><span class="big" id="run">0</span><span class="unit">s</span></div>
     <div id="cue">&nbsp;</div>
+    <div id="sub" style="color:var(--mut);font-size:14px">since last pause: 0 s · breaths seen: 0</div>
   </section>
   <section class="tile">
     <h3>Breathing rate</h3>
@@ -58,7 +59,8 @@
 <footer>Practice feedback from Presage SmartSpectra, not medical advice. Video frames are processed on this computer; this page only receives numbers.</footer>
 <script>
 const $ = (id) => document.getElementById(id);
-const series = { breathing: [], pulse: [], trace: [] };
+const series = { breathing: [], pulse: [], trace: [], breaths: [] };
+const AMBER = 10, RED = 15; // seconds of talking with no breath-in on the chest trace
 const WINDOW = 60; // seconds shown in charts
 function draw(canvas, pts, color, fixed) {
   const c = canvas.getContext('2d'); const W = canvas.width, H = canvas.height;
@@ -73,19 +75,28 @@ function draw(canvas, pts, color, fixed) {
   c.strokeStyle = color; c.lineWidth = 3; c.beginPath();
   vis.forEach((p, i) => { const x = (p.t - tMin) / WINDOW * W, y = H - 6 - (p.value - lo) / (hi - lo) * (H - 12); i ? c.lineTo(x, y) : c.moveTo(x, y); });
   c.stroke();
+  return { tMin, lo, hi, W, H, c };
 }
 const es = new EventSource('/events');
 es.addEventListener('hello', e => { const d = JSON.parse(e.data); $('status').textContent = (d.mode === 'live' ? 'live camera · ' : 'your recorded take · ') + d.name; if (d.mode !== 'live') $('warm').style.display = 'none'; });
 es.addEventListener('status', e => { const s = JSON.parse(e.data); if (s === 'kRunning') $('status').textContent += ' · measuring'; });
 es.addEventListener('validation', e => { const v = JSON.parse(e.data); $('hint').textContent = v.code === 'kOk' ? '' : 'Camera: ' + v.hint; });
-es.addEventListener('trace', e => { const p = JSON.parse(e.data); series.trace.push(p); if (series.trace.length > 4000) series.trace.shift(); draw($('trace'), series.trace, '#4dabf7'); });
+es.addEventListener('breath', e => { series.breaths.push(JSON.parse(e.data)); });
+es.addEventListener('trace', e => {
+  const p = JSON.parse(e.data); series.trace.push(p); if (series.trace.length > 4000) series.trace.shift();
+  const g = draw($('trace'), series.trace, '#4dabf7');
+  if (!g) return;
+  // a green dot on every breath-in SteadyTake found on the SDK's chest trace
+  g.c.fillStyle = '#40c057';
+  for (const b of series.breaths) { if (b.start < g.tMin) continue; const x = (b.start - g.tMin) / WINDOW * g.W; g.c.beginPath(); g.c.arc(x, g.H - 8, 6, 0, 7); g.c.fill(); }
+});
 es.addEventListener('sample', e => {
   const s = JSON.parse(e.data);
-  const run = Math.round(s.run || 0);
-  $('run').textContent = run;
-  const col = run >= 25 ? 'var(--bad)' : run >= 15 ? 'var(--warn)' : 'var(--ok)';
-  $('run').style.color = col;
-  $('cue').textContent = run >= 25 ? 'Pause. Take one slow breath.' : run >= 15 ? 'Land this point soon.' : run >= 1 ? 'Good pace.' : 'Listening…';
+  const nb = Math.round(s.noBreath || 0), run = Math.round(s.run || 0);
+  $('run').textContent = nb;
+  $('run').style.color = nb >= RED ? 'var(--bad)' : nb >= AMBER ? 'var(--warn)' : 'var(--ok)';
+  $('cue').textContent = nb >= RED ? 'Out of air. Pause and breathe in.' : nb >= AMBER ? 'Land this sentence, then breathe.' : run >= 1 ? 'Good: you are breathing as you talk.' : 'Listening…';
+  $('sub').textContent = `since last pause: ${run} s · breaths seen: ${series.breaths.length}`;
   if (s.kind === 'breathing') { series.breathing.push(s); $('br').textContent = s.value.toFixed(0); $('brBox').className = s.stable ? '' : 'settling'; draw($('brChart'), series.breathing, '#4dabf7', [8, 20]); }
   if (s.kind === 'pulse') { series.pulse.push(s); $('pu').textContent = s.value.toFixed(0); $('puBox').className = s.stable ? '' : 'settling'; draw($('puChart'), series.pulse, '#f06595', [60, 90]); }
 });

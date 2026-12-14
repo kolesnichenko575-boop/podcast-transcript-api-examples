@@ -3,6 +3,7 @@
 //
 //   steadytake live                 live camera: dashboard tells you when to pause and breathe
 //   steadytake analyze take.mp4     your own recorded take, played through the SDK in real time
+//   steadytake replay take.samples.jsonl   replay a saved session (no camera, no API key)
 //
 // Options: --port 8787  --out ./takes  --fast (file as fast as possible)  --no-dashboard
 // API key: SMARTSPECTRA_API_KEY environment variable (never put it in code).
@@ -11,10 +12,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createSession } from './lib/session.mjs';
 import { buildNotes, toLabelTrack, toMarkdownNotes } from './lib/coach.mjs';
 import { renderReport } from './lib/report.mjs';
 import { speechFromAudio } from './lib/audio.mjs';
+import { createBreathDetector } from './lib/breaths.mjs';
+import { createReplay } from './lib/replay.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -26,21 +28,22 @@ const flag = (name, def) => {
   return v === undefined || v.startsWith('--') ? true : v;
 };
 
-if (!['live', 'analyze'].includes(cmd) || (cmd === 'analyze' && !args[1])) {
-  console.log('Usage:\n  steadytake live [--port 8787] [--out ./takes]\n  steadytake analyze <your-take.mp4> [--fast] [--port 8787] [--out ./takes]');
+if (!['live', 'analyze', 'replay'].includes(cmd) || (cmd !== 'live' && !args[1])) {
+  console.log('Usage:\n  steadytake live [--port 8787] [--out ./takes]\n  steadytake analyze <your-take.mp4> [--fast] [--port 8787] [--out ./takes]\n  steadytake replay <take.samples.jsonl> [--fast]   (no camera, no API key)');
   process.exit(1);
 }
 const apiKey = process.env.SMARTSPECTRA_API_KEY;
-if (!apiKey) {
+if (!apiKey && cmd !== 'replay') {
   console.error('Set SMARTSPECTRA_API_KEY (free key at https://physiology.presagetech.com).');
   process.exit(1);
 }
 
 const video = cmd === 'analyze' ? path.resolve(args[1]) : null;
+const replayFile = cmd === 'replay' ? path.resolve(args[1]) : null;
 const outDir = path.resolve(flag('out', './takes'));
 const port = Number(flag('port', 8787));
 const realtime = !flag('fast', false);
-const name = video ? path.basename(video, path.extname(video)) : `live-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+const name = replayFile ? path.basename(replayFile).replace(/\.samples\.jsonl$/, '') + '.replay' : video ? path.basename(video, path.extname(video)) : `live-${new Date().toISOString().replace(/[:.]/g, '-')}`;
 fs.mkdirSync(outDir, { recursive: true });
 
 function probeFps(file) {
@@ -90,10 +93,14 @@ const speechAt = (t) => {
 };
 if (speech) console.log(`Audio track found: talking = SDK TALKING or speech in the audio.`);
 const raw = fs.createWriteStream(path.join(outDir, `${name}.samples.jsonl`));
-const session = createSession({
-  apiKey,
-  source: video ? { type: 'file', path: video, realtime, fps: probeFps(video) } : { type: 'camera' },
-});
+const session = replayFile
+  ? createReplay(replayFile, { realtime })
+  : (await import('./lib/session.mjs')).createSession({
+      apiKey,
+      source: video ? { type: 'file', path: video, realtime, fps: probeFps(video) } : { type: 'camera' },
+    });
+const breathDetector = createBreathDetector();
+let lastBreathT = null; // start of your last breath-in, from the chest trace
 
 let talkingSince = null; // live coaching: how long since the last real pause
 let lastTalkT = null;
@@ -111,8 +118,17 @@ session.on('sample', (s0) => {
       lastTalkT = s.t;
     } else if (lastTalkT !== null && s.t - lastTalkT > 0.8) talkingSince = null;
   }
+  if (s.kind === 'breathTrace') {
+    const b = breathDetector.push(s);
+    if (b) {
+      lastBreathT = b.start;
+      broadcast('breath', b);
+    }
+  }
   const run = talkingSince === null ? 0 : s.t - talkingSince;
-  if (s.kind !== 'breathTrace') broadcast('sample', { ...s, run });
+  // The main number: how long you have been talking since the chest trace last showed a breath-in.
+  const noBreath = talkingSince === null ? 0 : Math.max(0, s.t - Math.max(talkingSince, lastBreathT ?? talkingSince));
+  if (s.kind !== 'breathTrace') broadcast('sample', { ...s, run, noBreath });
   else broadcast('trace', { t: s.t, value: s.value });
   if (s.kind === 'breathing' || s.kind === 'pulse') {
     process.stdout.write(`\r t=${s.t.toFixed(1)}s ${s.kind === 'breathing' ? 'breathing' : 'pulse    '} ${s.value.toFixed(1)}${s.stable ? '' : ' (settling)'}   talking-run ${run.toFixed(0)}s      `);
@@ -157,4 +173,4 @@ async function finish(code) {
 }
 
 session.start();
-console.log(video ? `Reading ${path.basename(video)} ${realtime ? 'in real time' : 'as fast as possible'}…` : 'Camera on. Ctrl+C to stop.');
+console.log(replayFile ? `Replaying ${path.basename(replayFile)} (saved SDK samples, no camera, no key)…` : video ? `Reading ${path.basename(video)} ${realtime ? 'in real time' : 'as fast as possible'}…` : 'Camera on. Ctrl+C to stop.');
