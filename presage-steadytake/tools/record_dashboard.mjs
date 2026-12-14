@@ -15,10 +15,20 @@ const rest = argv.slice(argv.indexOf('--') + 1);
 const port = 8790;
 
 const child = spawn(process.execPath, [path.join(here, '..', 'steadytake.mjs'), ...rest, '--port', String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
-const ready = new Promise((res) => child.stdout.on('data', (d) => { process.stdout.write(d); if (String(d).includes('Dashboard:')) res(); }));
+// To line the take up with the recording: the first progress line "t=12.3s" printed at wall
+// time W means the take's 0:00 played at about W - 12.3 s.
+let take0 = null;
+const ready = new Promise((res) => child.stdout.on('data', (d) => {
+  const str = String(d);
+  process.stdout.write(d);
+  const m = /t=([\d.]+)s/.exec(str);
+  if (m && take0 === null) take0 = Date.now() - Number(m[1]) * 1000;
+  if (str.includes('Dashboard:')) res();
+}));
 const exited = new Promise((res) => child.on('exit', res));
 await ready;
 const browser = await chromium.launch();
+const rec0 = Date.now();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, recordVideo: { dir: outDir, size: { width: 1280, height: 720 } } });
 const page = await ctx.newPage();
 const t0 = Date.now();
@@ -29,3 +39,4 @@ await page.waitForTimeout(2500); // keep the "take finished" card on screen
 await ctx.close();
 await browser.close();
 console.log(`[record] video saved in ${outDir}`);
+if (take0 !== null) console.log(`[record] OFFSET_SEC=${((take0 - rec0) / 1000).toFixed(2)} (take 0:00 in the recording)`);
