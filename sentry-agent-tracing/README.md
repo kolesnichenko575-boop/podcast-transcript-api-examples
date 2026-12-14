@@ -50,7 +50,7 @@ Also in Sentry: a dashboard built by Seer from one prompt (coverage, run time, c
 ![dashboard](12-dashboard.jpg)
 ![monitor](13-coverage-monitor.jpg)
 
-Demo video (60 s): [`demo.mp4`](demo.mp4) · first version: [`demo-v1.mp4`](demo-v1.mp4) · Write-up on DEV: [My podcast agent slept through 76% of every run](https://dev.to/kolesnichenko575boop/my-podcast-agent-slept-through-76-of-every-run-sentry-traces-took-it-from-45-minutes-to-40-5g9l)
+Demo video (87 s, my voice): [`demo.mp4`](demo.mp4) · captions only: [`demo-silent.mp4`](demo-silent.mp4) · first version: [`demo-v1.mp4`](demo-v1.mp4) · Write-up on DEV: [My podcast agent slept through 76% of every run](https://dev.to/kolesnichenko575boop/my-podcast-agent-slept-through-76-of-every-run-sentry-traces-took-it-from-45-minutes-to-40-5g9l)
 
 ![before](03-before-waterfall.jpg)
 ![parallel](06-parallel-waterfall.jpg)
