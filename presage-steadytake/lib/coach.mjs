@@ -8,7 +8,7 @@ export const DEFAULTS = {
   climbBreathing: 4, // breaths/min above the take's median
   climbPulse: 10, // beats/min above the take's median
   minClimbSec: 6, // how long a climb must last to be worth a marker
-  noBreathSec: 12, // talking this long with no breath-in on the chest trace: "out of air"
+  noBreathSec: 9, // talking this long with no breath-in on the chest trace: "out of air"
 };
 
 export const median = (xs) => {

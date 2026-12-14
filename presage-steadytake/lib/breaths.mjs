@@ -85,7 +85,7 @@ export function detectBreaths(trace, opts = {}) {
  * talking: [{t, value 0/1}], breaths: [{start, peak}]. A stretch is counted only if you
  * were talking for most of it (`talkShare`), so a quiet pause is never "out of air".
  */
-export function breathlessRuns(talking, breaths, { minSec = 12, talkShare = 0.7, step = 0.1 } = {}) {
+export function breathlessRuns(talking, breaths, { minSec = 9, talkShare = 0.7, step = 0.1 } = {}) {
   const pts = [...talking].sort((a, b) => a.t - b.t);
   if (!pts.length) return [];
   const end = pts[pts.length - 1].t;

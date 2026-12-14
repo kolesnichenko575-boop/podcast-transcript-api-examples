@@ -62,7 +62,7 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const series = { breathing: [], pulse: [], trace: [], breaths: [] };
-const AMBER = 10, RED = 15; // seconds of talking with no breath-in on the chest trace
+let AMBER = 6, RED = 9; // seconds of talking with no breath-in on the chest trace
 const WINDOW = 60; // seconds shown in charts
 function draw(canvas, pts, color, fixed) {
   const c = canvas.getContext('2d'); const W = canvas.width, H = canvas.height;
@@ -80,7 +80,7 @@ function draw(canvas, pts, color, fixed) {
   return { tMin, lo, hi, W, H, c };
 }
 const es = new EventSource('/events');
-es.addEventListener('hello', e => { const d = JSON.parse(e.data); $('status').textContent = (d.mode === 'live' ? 'live camera · ' : 'your recorded take · ') + d.name; if (d.mode !== 'live') $('warm').style.display = 'none'; });
+es.addEventListener('hello', e => { const d = JSON.parse(e.data); if (d.amber) AMBER = d.amber; if (d.red) RED = d.red; $('status').textContent = (d.mode === 'live' ? 'live camera · ' : 'your recorded take · ') + d.name; if (d.mode !== 'live') $('warm').style.display = 'none'; });
 es.addEventListener('status', e => { const s = JSON.parse(e.data); if (s === 'kRunning') $('status').textContent += ' · measuring'; });
 es.addEventListener('validation', e => { const v = JSON.parse(e.data); $('hint').textContent = v.code === 'kOk' ? '' : 'Camera: ' + v.hint; });
 const talkPts = [];

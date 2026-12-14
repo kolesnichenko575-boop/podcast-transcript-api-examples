@@ -43,6 +43,11 @@ const replayFile = cmd === 'replay' ? path.resolve(args[1]) : null;
 const outDir = path.resolve(flag('out', './takes'));
 const port = Number(flag('port', 8787));
 const realtime = !flag('fast', false);
+// Coaching thresholds: seconds of talking since the last breath-in. Conversational speech
+// usually takes a breath every few seconds; past ~9 s most voices start to thin out.
+const amber = Number(flag('amber', 6));
+const red = Number(flag('red', 9));
+const restSec = 2.5; // a silence this long is a real rest, even if no breath-in was seen
 const name = replayFile ? path.basename(replayFile).replace(/\.samples\.jsonl$/, '') + '.replay' : video ? path.basename(video, path.extname(video)) : `live-${new Date().toISOString().replace(/[:.]/g, '-')}`;
 fs.mkdirSync(outDir, { recursive: true });
 
@@ -67,7 +72,7 @@ if (!flag('no-dashboard', false)) {
   server = http.createServer((req, res) => {
     if (req.url === '/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-      res.write(`event: hello\ndata: ${JSON.stringify({ mode: cmd, name })}\n\n`);
+      res.write(`event: hello\ndata: ${JSON.stringify({ mode: cmd, name, amber, red })}\n\n`);
       clients.add(res);
       req.on('close', () => clients.delete(res));
       return;
@@ -102,7 +107,8 @@ const session = replayFile
 const breathDetector = createBreathDetector();
 let lastBreathT = null; // start of your last breath-in, from the chest trace
 
-let talkingSince = null; // live coaching: how long since the last real pause
+let talkingSince = null; // how long since the last real pause (gaps over 0.8 s)
+let speakingSince = null; // start of the current speaking stretch (only a rest of restSec ends it)
 let lastTalkT = null;
 session.on('sample', (s0) => {
   let s = s0;
@@ -115,8 +121,12 @@ session.on('sample', (s0) => {
   if (s.kind === 'talking') {
     if (s.value) {
       if (talkingSince === null || (lastTalkT !== null && s.t - lastTalkT > 0.8)) talkingSince = s.t;
+      if (speakingSince === null || (lastTalkT !== null && s.t - lastTalkT > restSec)) speakingSince = s.t;
       lastTalkT = s.t;
-    } else if (lastTalkT !== null && s.t - lastTalkT > 0.8) talkingSince = null;
+    } else if (lastTalkT !== null) {
+      if (s.t - lastTalkT > 0.8) talkingSince = null;
+      if (s.t - lastTalkT > restSec) speakingSince = null;
+    }
   }
   if (s.kind === 'breathTrace') {
     const b = breathDetector.push(s);
@@ -127,7 +137,8 @@ session.on('sample', (s0) => {
   }
   const run = talkingSince === null ? 0 : s.t - talkingSince;
   // The main number: how long you have been talking since the chest trace last showed a breath-in.
-  const noBreath = talkingSince === null ? 0 : Math.max(0, s.t - Math.max(talkingSince, lastBreathT ?? talkingSince));
+  // A short gap between words does not reset it: only a breath-in (or a real rest) does.
+  const noBreath = speakingSince === null ? 0 : Math.max(0, s.t - Math.max(speakingSince, lastBreathT ?? speakingSince));
   if (s.kind !== 'breathTrace') broadcast('sample', { ...s, run, noBreath });
   else broadcast('trace', { t: s.t, value: s.value });
   if (s.kind === 'breathing' || s.kind === 'pulse') {
@@ -157,7 +168,7 @@ async function finish(code) {
     await session.stop();
   } catch {}
   raw.end();
-  const notes = buildNotes(samples);
+  const notes = buildNotes(samples, { noBreathSec: red });
   const base = path.join(outDir, name);
   fs.writeFileSync(`${base}.notes.json`, JSON.stringify(notes, null, 2));
   fs.writeFileSync(`${base}.labels.txt`, toLabelTrack(notes));
