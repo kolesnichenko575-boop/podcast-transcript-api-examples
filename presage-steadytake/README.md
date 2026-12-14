@@ -20,13 +20,16 @@ face cropped and sound removed before publishing): [media/steadytake-demo.mp4](m
 ```bash
 cd presage-steadytake
 npm install
-node steadytake.mjs replay examples/demo-take.samples.jsonl
+node steadytake.mjs replay examples/demo-take.samples.jsonl --transcript examples/demo-take.words.json
 # open http://localhost:8787
 ```
 
 `replay` streams the numbers the SDK emitted during my demo run (no video is in the repo)
 through the same coaching code and dashboard, at the speed they were recorded, then writes
 the report and label track. The originals from that run are in [examples/](examples/).
+With `--transcript`, the "Out of air" marker quotes the words I was saying when the air ran out
+(I spoke Russian in the take: *"…компьютер, открыл почту, посмотрел заказы"* = "…computer,
+opened my mail, checked the orders").
 
 ## Run it on yourself
 
@@ -38,11 +41,42 @@ about 50 minutes of measurement), and `ffmpeg`/`ffprobe` (optional: frame rate a
 ```bash
 export SMARTSPECTRA_API_KEY=...        # never commit it
 
-node steadytake.mjs live                     # your webcam, dashboard at http://localhost:8787
+node steadytake.mjs live --mic default         # your webcam + mic, dashboard at http://localhost:8787
 node steadytake.mjs analyze my-take.mp4      # a take you recorded, played through the SDK in real time
 node steadytake.mjs live --amber 5 --red 8   # stricter thresholds (defaults 6 s and 9 s)
 npm test                                     # coaching logic, no key needed
 ```
+
+### Name the line you ran out of air on
+
+Give `analyze` a word-level transcript and every "Out of air" marker quotes the words you
+were saying when the air ran out, so the label in Audacity reads like
+`Out of air on "…and that is why we never paused": 10s of talking with no breath-in`.
+
+```bash
+pip install faster-whisper numpy
+python tools/transcribe.py my-take.mp4 my-take.words.json        # local Whisper, nothing uploaded
+node steadytake.mjs analyze my-take.mp4 --transcript my-take.words.json
+```
+
+A Deepgram pre-recorded response (with word timings) works as `--transcript` too.
+
+### Live, with a phone as the webcam (no webcam or no microphone on your PC)
+
+Live mode needs a talking signal: the SDK's visual `TALKING` alone caught only 5–13 % of my
+speech, so give it a microphone with `--mic`. A phone-as-webcam app gives you both. On
+Windows with [Iriun Webcam](https://iriun.com) (free; it appears as a DirectShow camera and a
+microphone):
+
+```powershell
+ffmpeg -list_devices true -f dshow -i dummy           # names of cameras and microphones
+node steadytake.mjs live --dshow "Iriun Webcam" --mic "<microphone name or its @device_... id>" --record take.mp4
+```
+
+`--dshow` reads the camera through ffmpeg and hands each frame to the SDK with
+`sendFrame()`; `--record` saves the same frames, so a demo video lines up with the numbers to
+the frame. `--seconds 60` stops by itself. Without `--mic`, live mode counts seconds since your
+last breath-in, talking or not (`--gate breath`).
 
 Phone videos: convert to an upright 30 fps file first, so rotation metadata does not
 confuse the face tracker: `ffmpeg -i phone.mov -vf "scale=-2:720,fps=30" my-take.mp4`.

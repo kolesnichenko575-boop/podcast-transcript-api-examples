@@ -22,6 +22,6 @@ export function phraseAt(words, start, end, { tailSec = 5, maxWords = 12 } = {})
   const picked = words.filter((w) => w.end > from && w.start < end + 0.3);
   if (!picked.length) return null;
   const cut = picked.length > maxWords;
-  const text = picked.slice(-maxWords).map((w) => w.word).join(' ');
+  const text = picked.slice(-maxWords).map((w) => w.word).join(' ').replace(/[,;:]+$/, '');
   return (cut || picked[0].start > from + 0.5 || words.some((w) => w.start < picked[0].start && w.end > start) ? '…' : '') + text;
 }
