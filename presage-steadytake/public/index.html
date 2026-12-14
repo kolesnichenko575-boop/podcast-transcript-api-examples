@@ -46,7 +46,9 @@
     <canvas id="puChart" width="400" height="120"></canvas>
   </section>
   <section class="tile wide">
-    <h3>Breathing (chest movement)</h3>
+    <h3>Last 60 s: <span style="color:#adb5bd">grey = talking</span> · <span style="color:var(--ok)">green = breath-in</span> · <span style="color:var(--warn)">amber</span>/<span style="color:var(--bad)">red = talking with no breath</span></h3>
+    <canvas id="tl" width="1200" height="44" style="height:44px"></canvas>
+    <h3 style="margin-top:10px">Breathing (chest movement from SmartSpectra)</h3>
     <canvas id="trace" width="1200" height="120"></canvas>
     <div id="hint"></div>
   </section>
@@ -81,6 +83,19 @@ const es = new EventSource('/events');
 es.addEventListener('hello', e => { const d = JSON.parse(e.data); $('status').textContent = (d.mode === 'live' ? 'live camera · ' : 'your recorded take · ') + d.name; if (d.mode !== 'live') $('warm').style.display = 'none'; });
 es.addEventListener('status', e => { const s = JSON.parse(e.data); if (s === 'kRunning') $('status').textContent += ' · measuring'; });
 es.addEventListener('validation', e => { const v = JSON.parse(e.data); $('hint').textContent = v.code === 'kOk' ? '' : 'Camera: ' + v.hint; });
+const talkPts = [];
+function drawTimeline() {
+  const cv = $('tl'), c = cv.getContext('2d'), W = cv.width, H = cv.height; c.clearRect(0, 0, W, H);
+  if (!talkPts.length) return;
+  const tMax = talkPts[talkPts.length - 1].t, tMin = tMax - WINDOW, X = (t) => (t - tMin) / WINDOW * W;
+  for (let i = 1; i < talkPts.length; i++) {
+    const a = talkPts[i - 1], b = talkPts[i]; if (b.t < tMin || !a.value) continue;
+    c.fillStyle = a.noBreath >= RED ? '#fa5252' : a.noBreath >= AMBER ? '#fab005' : '#495057';
+    c.fillRect(X(a.t), 8, Math.max(1, X(b.t) - X(a.t)) + 0.5, 22);
+  }
+  c.fillStyle = '#40c057';
+  for (const br of series.breaths) if (br.start >= tMin) { c.beginPath(); c.arc(X(br.start), 19, 7, 0, 7); c.fill(); }
+}
 es.addEventListener('breath', e => { series.breaths.push(JSON.parse(e.data)); });
 es.addEventListener('trace', e => {
   const p = JSON.parse(e.data); series.trace.push(p); if (series.trace.length > 4000) series.trace.shift();
@@ -92,6 +107,7 @@ es.addEventListener('trace', e => {
 });
 es.addEventListener('sample', e => {
   const s = JSON.parse(e.data);
+  if (s.kind === 'talking') { talkPts.push(s); if (talkPts.length > 3000) talkPts.shift(); drawTimeline(); }
   const nb = Math.round(s.noBreath || 0), run = Math.round(s.run || 0);
   $('run').textContent = nb;
   $('run').style.color = nb >= RED ? 'var(--bad)' : nb >= AMBER ? 'var(--warn)' : 'var(--ok)';
