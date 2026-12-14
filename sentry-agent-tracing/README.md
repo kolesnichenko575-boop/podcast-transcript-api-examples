@@ -55,6 +55,16 @@ Demo video (87 s, my voice): [`demo.mp4`](demo.mp4) · captions only: [`demo-sil
 ![before](03-before-waterfall.jpg)
 ![parallel](06-parallel-waterfall.jpg)
 
+## Try the bug yourself (1 second, no API keys)
+
+```bash
+python repro_context_bug.py
+# limit 12,000 chars: prompt 12,018 of 53,140 -> coverage 23%, facts the model can see: 0 of 40
+# limit 58,000 chars: prompt 53,140 of 53,140 -> coverage 100%, facts the model can see: 40 of 40
+```
+
+A synthetic 40-minute episode where every minute ends with one numbered fact, run through the agent's real `material()` function. With `SENTRY_DSN=...` it also sends both runs as traces (`agent.context` span with `context.coverage`), so you can see the bug in your own Sentry.
+
 ## Check my numbers
 
 Everything in the write-up can be recomputed from the published data, no Sentry access needed:
