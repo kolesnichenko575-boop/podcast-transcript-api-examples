@@ -55,6 +55,17 @@ Demo video (87 s, my voice): [`demo.mp4`](demo.mp4) · captions only: [`demo-sil
 ![before](03-before-waterfall.jpg)
 ![parallel](06-parallel-waterfall.jpg)
 
+## Check my numbers
+
+Everything in the write-up can be recomputed from the published data, no Sentry access needed:
+
+```bash
+python recompute.py
+```
+
+- `data/coverage_95.csv`: the 95 real episodes (length, transcript size, coverage at the old 12K and new 58K limit).
+- `data/runs_9x2.csv`: the same 9 episodes on both releases, copied from the root span of each Sentry trace (trace id prefix, tokens, cache reads/writes, billed cost, run time, retries).
+
 ## Run
 
 ```bash
