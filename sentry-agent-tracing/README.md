@@ -10,8 +10,11 @@ My **Podcast Pack Agent** turns one podcast episode into a ready-to-post content
 | `gen_ai.execute_tool` | `fetch_feed`, `transcribe_audio` (Deepgram nova-3), `guess_speaker_names`, `verify_quotes` |
 | `gen_ai.chat` | every model attempt: model, input/output tokens, prompt, answer |
 | `rate_limit.wait` | every pause the agent takes |
+| `agent.context` | `build_context`: transcript chars, prompt chars, `context.coverage` |
 
 ## What the traces found
+
+**Round 1 (Dec 11): the agent was asleep.**
 
 | Version | One episode | Why |
 |---|---|---|
@@ -19,9 +22,35 @@ My **Podcast Pack Agent** turns one podcast episode into a ready-to-post content
 | `FIX=1` | 1.2–1.3 min | sleep only when the gateway really used the free tier |
 | `FIX=2` | **39–44 s** | the 3 model calls are independent, so they now run in parallel |
 
-Same tokens (~21–23K) and the same cost (~$0.13 per episode) in every version.
+**Round 2 (Dec 14): the model only read a quarter of each episode.** A new `agent.context` span (`build_context`) records `context.coverage`, the share of the transcript that reaches the prompt. A 12,000-character limit was cutting it. Across **95 real episodes** the agent had already processed, the model saw a **median 26%** of the transcript, and 78 of 95 episodes were under half.
 
-Demo video: [`demo.mp4`](demo.mp4) · Write-up on DEV: [My podcast agent slept through 76% of every run](https://dev.to/kolesnichenko575boop/my-podcast-agent-slept-through-76-of-every-run-sentry-traces-took-it-from-45-minutes-to-40-5g9l)
+![coverage](07-context-coverage.png)
+
+`FIX=3` sends the whole transcript (up to 58K chars), puts it in the `system` block (the only part my gateway marks for prompt caching), runs the summary call first to write the cache, then the blog and social calls in parallel to read it.
+
+Same 9 episodes, `FIX=2` → `FIX=3`, re-run from saved transcripts (`SRC=` mode, no new Deepgram cost):
+
+| Episode | Length | Coverage | Cost | Time |
+|---|---|---|---|---|
+| DIY Money | 24 min | 0.58 → **1.0** | $0.136 → $0.122 | 53 → 47 s |
+| The One Thing | 20 min | 0.61 → **1.0** | $0.120 → $0.093 | 36 → 30 s |
+| HBR IdeaCast | 25 min | 0.47 → **1.0** | $0.131 → $0.117 | 40 → 45 s |
+| Crime Junkie | 52 min | 0.24 → **1.0** | $0.139 → $0.148 | 34 → 43 s |
+| Syntax | 56 min | 0.21 → **1.0** | $0.099 → $0.148 | 22 → 68 s (1 JSON retry) |
+| NVIDIA AI Podcast | 25 min | 0.52 → **1.0** | $0.111 → $0.111 | 29 → 36 s |
+| Afford Anything | 92 min | 0.15 → 0.70 | $0.117 → $0.150 | 28 → 43 s |
+| Between Two Beers | 94 min | 0.10 → 0.50 | $0.116 → $0.136 | 30 → 38 s |
+| Cameron Hanes | 131 min | 0.10 → 0.47 | $0.125 → $0.145 | 28 → 39 s |
+
+Average cost $0.121 → $0.130 (+7%) for 2–10× more of the episode. Without the cache it would be about $0.178: **67% of all input tokens were cache reads.** Median time 30 → 43 s. The same change is now live in the production agent.
+
+Also in Sentry: a dashboard built by Seer from one prompt (coverage, run time, cost, cached tokens, invented quotes caught, per release) and a metric monitor on `avg(context.coverage) < 0.8` with an email alert, which fired on the old release.
+
+![after](10-after-cached-waterfall.jpg)
+![dashboard](12-dashboard.jpg)
+![monitor](13-coverage-monitor.jpg)
+
+Demo video (60 s): [`demo.mp4`](demo.mp4) · first version: [`demo-v1.mp4`](demo-v1.mp4) · Write-up on DEV: [My podcast agent slept through 76% of every run](https://dev.to/kolesnichenko575boop/my-podcast-agent-slept-through-76-of-every-run-sentry-traces-took-it-from-45-minutes-to-40-5g9l)
 
 ![before](03-before-waterfall.jpg)
 ![parallel](06-parallel-waterfall.jpg)
@@ -33,8 +62,12 @@ pip install "sentry-sdk>=2.40,<3"
 SENTRY_DSN=... python podcast_agent_traced.py <rss_feed> 0 en          # before
 SENTRY_DSN=... FIX=1 python podcast_agent_traced.py <rss_feed> 0 en    # no needless sleep
 SENTRY_DSN=... FIX=2 python podcast_agent_traced.py <rss_feed> 0 en    # + parallel model calls
+SENTRY_DSN=... FIX=3 python podcast_agent_traced.py <rss_feed> 0 en    # whole transcript, cached, A then B||C
+SENTRY_DSN=... FIX=3 SRC=saved_pack.json python podcast_agent_traced.py  # re-run a saved episode
 ```
 
 The agent itself (`dfy.py`) is the private core of my podcast service. The wrapper shows the whole tracing approach, and it works the same for any plain-Python agent: patch the agent's functions and leave its code alone.
 
 Gotcha: if traces never arrive from a server, run with `debug=True`. Mine got `403` from Sentry ingest over IPv6, so the script forces IPv4.
+
+Gotcha 2: `before_send_transaction` cleans spans, but warning events carry HTTP breadcrumbs too. Scrub those with `before_breadcrumb`, or private URLs end up in Issues.
