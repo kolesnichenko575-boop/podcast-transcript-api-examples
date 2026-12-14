@@ -14,6 +14,12 @@ Usage:
   SENTRY_DSN=... python podcast_agent_traced.py <rss_feed> [episode_index] [lang]
   FIX=1  -> no 65 s sleep after paid-model calls (the bug the traces found)
   FIX=2  -> FIX=1 + the three independent model calls run in parallel
+  FIX=3  -> the model sees the WHOLE transcript (was cut to 12K chars = ~26% of a typical
+            episode), the transcript sits in the cached `system` block, call A writes the
+            prompt cache, then B and C read it in parallel
+  SRC=<saved pack.json>  -> re-run a saved episode without a new Deepgram call (batch tests)
+
+  agent.context         build_context span: context.coverage = share of the transcript the model sees
 """
 import json, os, sys, time, functools, socket, re
 
@@ -26,8 +32,9 @@ import dfy  # the agent itself
 
 AGENT = "Podcast Pack Agent"
 MODE = os.environ.get("FIX", "")
-FIX = MODE in ("1", "2")
-STATS = {"llm_calls": 0, "in_tok": 0, "out_tok": 0, "retries": 0, "wait_s": 0}
+FIX = MODE in ("1", "2", "3")
+STATS = {"llm_calls": 0, "in_tok": 0, "out_tok": 0, "retries": 0, "wait_s": 0,
+         "cache_write": 0, "cache_read": 0, "usd": 0.0, "coverage": None}
 
 GATEWAY = re.escape(dfy.LLM["url"].split("/webhook")[0])  # private LLM gateway host
 
@@ -45,9 +52,19 @@ def scrub_tx(event, hint):
                 sp["data"][k] = _scrub(v)
     return event
 
+def scrub_crumb(crumb, hint):
+    # the gateway URL also lands in http breadcrumbs of warning events, not only in spans
+    if crumb.get("message"):
+        crumb["message"] = _scrub(crumb["message"])
+    for k, v in list((crumb.get("data") or {}).items()):
+        if isinstance(v, str):
+            crumb["data"][k] = _scrub(v)
+    return crumb
+
 sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], traces_sample_rate=1.0, send_default_pii=True,
-                environment="contest", before_send_transaction=scrub_tx,
-                release="dfy@2026.12.11" + {"1": "-fix", "2": "-parallel"}.get(MODE, ""))
+                environment="contest", before_send_transaction=scrub_tx, before_breadcrumb=scrub_crumb,
+                release=("dfy@2026.12.14" if MODE == "3" else "dfy@2026.12.11")
+                + {"1": "-fix", "2": "-parallel", "3": "-fullctx-cache"}.get(MODE, ""))
 
 def sd(span, k, v):
     try:
@@ -85,9 +102,12 @@ def rate_wait(s):
     STATS["wait_s"] += s
 
 # ---------- model calls: same logic as dfy.llm, one gen_ai.chat span per attempt ----------
-def traced_llm(system, user, max_tokens=3500, need=()):
-    body = {"user": system + "\n\n" + user, "who": "dfy", "json": True, "tier": "smart", "max_tokens": max_tokens + 5000}
+def traced_llm(system, user, max_tokens=3500, need=(), cache_sys=None):
+    # FIX=3: the transcript goes into "system", the only part my gateway marks for prompt caching
+    body = {"user": user if cache_sys else system + "\n\n" + user, "who": "dfy", "json": True, "tier": "smart", "max_tokens": max_tokens + 5000}
     step = need[0] if need else "?"
+    if cache_sys:
+        body["system"] = cache_sys
     for attempt in range(3):
         with sentry_sdk.start_span(op="gen_ai.chat", name=f"chat {body['tier']} ({step})") as sp:
             for kk, vv in {"gen_ai.operation.name": "chat", "gen_ai.agent.name": AGENT,
@@ -109,6 +129,12 @@ def traced_llm(system, user, max_tokens=3500, need=()):
                     sd(sp, "gen_ai.usage.input_tokens", int(u["in_tok"])); STATS["in_tok"] += int(u["in_tok"])
                 if u.get("out_tok") is not None:
                     sd(sp, "gen_ai.usage.output_tokens", int(u["out_tok"])); STATS["out_tok"] += int(u["out_tok"])
+                cw, cr = int(u.get("cw") or 0), int(u.get("cr") or 0)   # prompt cache write / read tokens
+                sd(sp, "gen_ai.usage.input_tokens.cached", cr); sd(sp, "gen_ai.usage.input_tokens.cache_write", cw)
+                sd(sp, "gen_ai.usage.total_tokens", int(u.get("in_tok") or 0) + int(u.get("out_tok") or 0))
+                if u.get("usd") is not None:   # what the gateway actually billed
+                    sd(sp, "gateway.cost_usd", float(u["usd"])); STATS["usd"] = round(STATS["usd"] + float(u["usd"]), 6)
+                STATS["cache_write"] += cw; STATS["cache_read"] += cr
                 sd(sp, "gen_ai.output.messages", json.dumps([{"role": "assistant", "parts": [{"type": "text", "content": t[:1500]}]}]))
                 if r.get("ok") and t:
                     try:
@@ -186,8 +212,60 @@ def parallel_package(show, ep, mat, plan, lang="en"):
 if MODE == "2":
     dfy.package = parallel_package
 
+# ---------- context check: how much of the transcript does the model actually get? ----------
+_orig_material = dfy.material
+def traced_material(paras, names):
+    with sentry_sdk.start_span(op="agent.context", name="build_context (transcript -> prompt)") as sp:
+        keep = dfy.AI_CHARS
+        dfy.AI_CHARS = 10 ** 9
+        full = _orig_material(paras, names)        # the whole timeline
+        dfy.AI_CHARS = keep
+        m = _orig_material(paras, names)           # what really goes into the prompt
+        cov = round(min(1.0, keep / max(1, len(full))), 3)
+        sd(sp, "context.transcript_chars", len(full)); sd(sp, "context.prompt_chars", len(m))
+        sd(sp, "context.limit_chars", keep); sd(sp, "context.coverage", cov)
+        STATS["coverage"] = cov
+        if cov < 0.5:   # one Issue for all such runs, not one per percentage
+            with sentry_sdk.new_scope() as sc:
+                sc.set_tag("context.coverage_pct", int(cov * 100)); sc.set_extra("transcript_chars", len(full))
+                sc.fingerprint = ["build_context-truncated"]
+                sentry_sdk.capture_message("build_context: model sees under half of the transcript", level="warning")
+        return m
+dfy.material = traced_material
+
+# ---------- FIX=3: whole transcript, cached; A writes the cache, then B and C read it in parallel ----------
+def cached_package(show, ep, mat, plan, lang="en"):
+    from concurrent.futures import ThreadPoolExecutor
+    head = (f"LANGUAGE: write EVERY text value in {dfy.LANGS.get(lang, lang)} (the language of the episode), "
+            f"including titles and chapter names.\nShow: {show}\nEpisode: {ep['title']}\n"
+            f"Timeline (timestamps, speaker: words):\n{mat}")
+    sys_txt = dfy.SYS + "\n\n" + head            # identical prefix for all three calls = cache hit
+    a = traced_llm(dfy.SYS, PROMPTS[0][0].strip(), PROMPTS[0][1], PROMPTS[0][2], cache_sys=sys_txt)
+    if plan != "full":
+        return a, {}
+    with ThreadPoolExecutor(2) as ex:   # started after A, so they read the cache instead of writing it twice
+        res = list(ex.map(lambda j: traced_llm(dfy.SYS, j[0].strip(), j[1], j[2], cache_sys=sys_txt), PROMPTS[1:]))
+    b = res[0]; b.update(res[1])
+    return a, b
+
+if MODE == "3":
+    dfy.AI_CHARS = 58000          # my gateway caps the system block at 60K chars
+    dfy.package = cached_package
+
+# ---------- SRC=<saved pack.json>: re-run a saved episode, no new Deepgram call ----------
+SRC = os.environ.get("SRC")
+if SRC:
+    _saved = json.load(open(SRC))
+    dfy.episodes = tool("load_episode", "Load a saved episode (show, title, audio url)",
+                        lambda feed: {"src": os.path.basename(SRC)}, lambda r: {"show": r[0]})(
+                        lambda feed: (_saved["show"], [_saved["episode"]]))
+    dfy.transcribe = tool("load_transcript", "Load the saved Deepgram nova-3 transcript of this episode",
+                          lambda url, terms, lang="en": {"url": url[:120]},
+                          lambda r: {"cues": len(r[0]), "duration_s": r[1]})(
+                          lambda url, terms, lang="en": ([dict(c) for c in _saved["cues"]], _saved["duration"]))
+
 if __name__ == "__main__":
-    feed = sys.argv[1]
+    feed = "saved" if SRC else sys.argv[1]
     ep_index = int(sys.argv[2]) if len(sys.argv) > 2 else 0
     lang = sys.argv[3] if len(sys.argv) > 3 else "en"
     t0 = time.time()
