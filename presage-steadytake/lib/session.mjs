@@ -154,7 +154,10 @@ function startGrabber(source, sdk, out) {
       const frame = pending.subarray(0, frameBytes);
       pending = pending.subarray(frameBytes);
       const now = process.hrtime.bigint();
-      if (first === null) first = now;
+      if (first === null) {
+        first = now;
+        out.emit('firstFrame', Date.now()); // wall clock of t = 0, to line up other recordings
+      }
       let ts = Number((now - first) / 1000n) + 1;
       if (ts <= lastTs) ts = lastTs + 1;
       lastTs = ts;

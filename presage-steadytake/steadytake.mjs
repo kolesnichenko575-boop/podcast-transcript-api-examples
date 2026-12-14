@@ -187,6 +187,7 @@ session.on('validation', (v) => {
   lastHint = v.hint;
 });
 session.on('status', (st) => broadcast('status', st));
+session.on('firstFrame', (ms) => console.log(`\nFIRST_FRAME_EPOCH_MS=${ms}`));
 session.on('sdkError', (e) => {
   console.error(`\n[SmartSpectra] ${e.code}: ${e.message}`);
   broadcast('sdkError', e);
