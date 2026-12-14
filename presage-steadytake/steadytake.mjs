@@ -219,4 +219,6 @@ async function finish(code) {
 }
 
 session.start();
+// --seconds N: stop by itself after N seconds (handy where Ctrl+C is awkward, e.g. a scripted demo)
+if (flag('seconds', null)) setTimeout(() => finish(0), Number(flag('seconds')) * 1000);
 console.log(replayFile ? `Replaying ${path.basename(replayFile)} (saved SDK samples, no camera, no key)…` : video ? `Reading ${path.basename(video)} ${realtime ? 'in real time' : 'as fast as possible'}…` : 'Camera on. Ctrl+C to stop.');
