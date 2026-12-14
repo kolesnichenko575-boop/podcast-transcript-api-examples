@@ -12,7 +12,7 @@ ran your lungs empty, so you know which line to re-record or where to add a brea
 
 ![SteadyTake: the counter turns red after 9 s of talking with no breath-in](media/dashboard-out-of-air.jpg)
 
-Demo video (2:32, a screen recording of this dashboard while the SDK read my own phone take;
+Demo video (2:37: a 5-second title card, then a screen recording of this dashboard while the SDK read my own phone take;
 face cropped and sound removed before publishing): [media/steadytake-demo.mp4](media/steadytake-demo.mp4)
 
 ## Try it in one minute, no key, no camera
