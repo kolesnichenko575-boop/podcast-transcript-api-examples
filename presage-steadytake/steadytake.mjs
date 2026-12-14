@@ -30,7 +30,7 @@ const flag = (name, def) => {
 };
 
 if (!['live', 'analyze', 'replay'].includes(cmd) || (cmd !== 'live' && !args[1])) {
-  console.log('Usage:\n  steadytake live [--mic "<microphone name>"] [--camera <id>] [--port 8787] [--out ./takes]\n  steadytake analyze <your-take.mp4> [--fast] [--port 8787] [--out ./takes]\n  steadytake replay <take.samples.jsonl> [--fast]   (no camera, no API key)');
+  console.log('Usage:\n  steadytake live [--mic "<microphone>"] [--camera <id> | --dshow "<camera>" [--record take.mp4]] [--port 8787] [--out ./takes]\n  steadytake analyze <your-take.mp4> [--fast] [--port 8787] [--out ./takes]\n  steadytake replay <take.samples.jsonl> [--fast]   (no camera, no API key)');
   process.exit(1);
 }
 const apiKey = process.env.SMARTSPECTRA_API_KEY;
@@ -117,7 +117,17 @@ const session = replayFile
   ? createReplay(replayFile, { realtime })
   : (await import('./lib/session.mjs')).createSession({
       apiKey,
-      source: video ? { type: 'file', path: video, realtime, fps: probeFps(video) } : { type: 'camera', id: flag('camera', null) },
+      source: video
+        ? { type: 'file', path: video, realtime, fps: probeFps(video) }
+        : flag('dshow', null)
+          ? {
+              // --dshow "<camera name>": read the camera through ffmpeg (Windows DirectShow), e.g. a phone-as-webcam app
+              type: 'ffmpeg',
+              input: ['-f', 'dshow', '-rtbufsize', '256M', '-i', `video=${flag('dshow')}`],
+              ffmpeg: String(flag('ffmpeg', 'ffmpeg')),
+              record: flag('record', null) ? path.resolve(String(flag('record'))) : null,
+            }
+          : { type: 'camera', id: flag('camera', null) },
     });
 const breathDetector = createBreathDetector();
 let lastBreathT = null; // start of your last breath-in, from the chest trace
