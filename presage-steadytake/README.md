@@ -140,12 +140,21 @@ What this says, honestly:
 - **The SDK's visual `TALKING` signal caught only 5–13 % of my speech** on a phone at arm's
   length (4 % on an earlier close-up). That is why, for recorded takes with sound, talking
   also comes from the audio, and why the main signal is the chest, which the SDK reads well.
-  Live mode uses the SDK signal alone.
+  Live mode uses the SDK signal, plus a microphone when you pass `--mic`.
 
 Limits: one person, one camera, one room. Sit still: big head or arm movement shows up on
 the chest trace. It is a practice tool, not a measuring instrument.
 
 ## How the demo video was made
+
+**Live take** ([YouTube, 86 s](https://youtu.be/b_5Bgkq9dJM)): one continuous take with an
+iPhone as the webcam and microphone (Iriun Webcam), `live --record`. The camera part is that
+live recording. The dashboard part is `tools/record_dashboard.mjs` replaying the SDK samples
+saved during that same take, because my screen recording of the session caught a prompt
+window on top of the dashboard. Nothing in the numbers was edited. `tools/compose_live.sh`
+lines the two up by the first camera frame.
+
+**Recorded take:**
 
 - `tools/record_dashboard.mjs`: runs `analyze` on the take and screen-records the real
   dashboard with Playwright (not a SteadyTake dependency).
