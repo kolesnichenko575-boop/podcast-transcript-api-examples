@@ -57,7 +57,7 @@ const restSec = 2.5; // a silence this long is a real rest, even if no breath-in
 // Live talking from a microphone: --mic "<device name>" (needs ffmpeg). With a mic, live mode
 // works like a recorded take; without one it falls back to the breath-only counter.
 const micName = cmd === 'live' ? flag('mic', null) : null;
-const mic = micName ? createMic(String(micName), { ffmpeg: String(flag('ffmpeg', 'ffmpeg')) }) : null;
+const mic = micName ? createMic(String(micName), { ffmpeg: String(flag('ffmpeg', 'ffmpeg')), noiseDb: Number(flag('mic-db', -35)) }) : null;
 if (mic) console.log(`Microphone: ${micName} (talking = SDK TALKING or sound on the mic; nothing is recorded).`);
 const gate = String(flag('gate', cmd === 'live' && !mic ? 'breath' : 'talking'));
 if (!['talking', 'breath'].includes(gate)) {
