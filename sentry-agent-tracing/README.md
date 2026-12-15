@@ -65,6 +65,18 @@ python repro_context_bug.py
 
 A synthetic 40-minute episode where every minute ends with one numbered fact, run through the agent's real `material()` function. With `SENTRY_DSN=...` it also sends both runs as traces (`agent.context` span with `context.coverage`), so you can see the bug in your own Sentry.
 
+## Did the answers get better, not just faster?
+
+Same 9 episodes, one pack before the fix and one after, scored by a deterministic script (no LLM). Full method, per-episode table and honest misses: [quality/](quality/).
+
+| Metric (sum over 9 episodes) | Before (12K chars) | After (full transcript) |
+|---|---|---|
+| Concrete details (numbers, names) in the pack | 288 | **432** |
+| ...found **only** in transcript text the before-agent never received | 5 | **133** |
+| Quotes word-for-word in the transcript | 67 / 67 | 68 / 68 |
+
+What did not improve: quotes were already 100% verbatim (the verifier drops bad ones), and spread across the episode stayed the same (the old prompt cut every minute, not the end). Long episodes gain most: Afford Anything (92 min) 2 -> 44 details from unseen text, Crime Junkie 1 -> 30, Cameron Hanes (131 min) 1 -> 15.
+
 ## Check my numbers
 
 Everything in the write-up can be recomputed from the published data, no Sentry access needed:
