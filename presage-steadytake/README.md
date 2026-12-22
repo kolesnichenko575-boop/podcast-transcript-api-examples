@@ -132,8 +132,8 @@ node tools/validate.mjs examples/demo-take.samples.jsonl examples/demo-take.segm
 | 5. slow breathing again (112–151 s) | 4 | 9.6 /min | 7.3 /min | – |
 
 What this says, honestly:
-- SteadyTake's breath-ins and the SDK's own rate agree within about 2 breaths a minute in
-  every part, and both land near the 6 a minute I was aiming for in part 2. I paced myself
+- In the four parts where the SDK's own rate had settled, SteadyTake's rate is within
+  0.2–2.3 breaths a minute of it, and both land near the 6 a minute I was aiming for in part 2. I paced myself
   by counting in my head, so part 5 is probably me, not the tool.
 - In part 3 the longest stretch of talking with no breath-in was 10 s, and it is the one
   "Out of air" marker in the take (0:56–1:06).
