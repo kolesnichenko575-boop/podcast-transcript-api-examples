@@ -44,7 +44,7 @@ Same 9 episodes, `FIX=2` → `FIX=3`, re-run from saved transcripts (`SRC=` mode
 
 Average cost $0.121 → $0.130 (+7%) for 1.7–4.8× more of the episode. Without the cache it would be about $0.175: **67% of all input tokens were cache reads.** Median time 30 → 43 s. The same change is now live in the production agent.
 
-Also in Sentry: a dashboard (Seer built four of its five widgets from one prompt) (coverage, run time, cost, cached tokens, invented quotes caught, per release) and a metric monitor on `avg(context.coverage) < 0.8` with an email alert, which fired on the old release.
+Also in Sentry: a dashboard per release (coverage, run time, cost, cached tokens, invented quotes caught; Seer built four of its five widgets from one prompt) and a metric monitor on `avg(context.coverage) < 0.8` with an email alert, which fired on the old release.
 
 ![after](10-after-cached-waterfall.jpg)
 ![dashboard](12-dashboard.jpg)
