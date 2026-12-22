@@ -34,7 +34,7 @@ Same 9 episodes, `FIX=2` → `FIX=3`, re-run from saved transcripts (`SRC=` mode
 |---|---|---|---|---|
 | DIY Money | 24 min | 0.58 → **1.0** | $0.136 → $0.122 | 53 → 47 s |
 | The One Thing | 20 min | 0.61 → **1.0** | $0.120 → $0.093 | 36 → 30 s |
-| HBR IdeaCast | 25 min | 0.47 → **1.0** | $0.131 → $0.117 | 40 → 45 s |
+| HBR IdeaCast | 25 min | 0.47 → **1.0** | $0.130 → $0.117 | 40 → 45 s |
 | Crime Junkie | 52 min | 0.24 → **1.0** | $0.139 → $0.148 | 34 → 43 s |
 | Syntax | 56 min | 0.21 → **1.0** | $0.099 → $0.148 | 22 → 68 s (1 JSON retry) |
 | NVIDIA AI Podcast | 25 min | 0.52 → **1.0** | $0.111 → $0.111 | 29 → 36 s |
@@ -42,15 +42,15 @@ Same 9 episodes, `FIX=2` → `FIX=3`, re-run from saved transcripts (`SRC=` mode
 | Between Two Beers | 94 min | 0.10 → 0.50 | $0.116 → $0.136 | 30 → 38 s |
 | Cameron Hanes | 131 min | 0.10 → 0.47 | $0.125 → $0.145 | 28 → 39 s |
 
-Average cost $0.121 → $0.130 (+7%) for 2–10× more of the episode. Without the cache it would be about $0.178: **67% of all input tokens were cache reads.** Median time 30 → 43 s. The same change is now live in the production agent.
+Average cost $0.121 → $0.130 (+7%) for 1.7–4.8× more of the episode. Without the cache it would be about $0.175: **67% of all input tokens were cache reads.** Median time 30 → 43 s. The same change is now live in the production agent.
 
-Also in Sentry: a dashboard built by Seer from one prompt (coverage, run time, cost, cached tokens, invented quotes caught, per release) and a metric monitor on `avg(context.coverage) < 0.8` with an email alert, which fired on the old release.
+Also in Sentry: a dashboard per release (coverage, run time, cost, cached tokens, invented quotes caught; Seer built four of its five widgets from one prompt) and a metric monitor on `avg(context.coverage) < 0.8` with an email alert, which fired on the old release.
 
 ![after](10-after-cached-waterfall.jpg)
 ![dashboard](12-dashboard.jpg)
 ![monitor](13-coverage-monitor.jpg)
 
-Demo video (87 s, my voice): [`demo.mp4`](demo.mp4) · captions only: [`demo-silent.mp4`](demo-silent.mp4) · first version: [`demo-v1.mp4`](demo-v1.mp4) · Write-up on DEV: [My podcast agent slept through 76% of every run](https://dev.to/kolesnichenko575boop/my-podcast-agent-slept-through-76-of-every-run-sentry-traces-took-it-from-45-minutes-to-40-5g9l)
+Demo video (87 s, my voice): [`demo.mp4`](demo.mp4) · captions only: [`demo-silent.mp4`](demo-silent.mp4) · first version: [`demo-v1.mp4`](demo-v1.mp4) · Write-up on DEV: [My podcast agent read only 26% of a typical episode. Nothing crashed, and Sentry traces caught it.](https://dev.to/kolesnichenko575boop/my-podcast-agent-slept-through-76-of-every-run-sentry-traces-took-it-from-45-minutes-to-40-5g9l)
 
 ![before](03-before-waterfall.jpg)
 ![parallel](06-parallel-waterfall.jpg)
