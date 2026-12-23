@@ -22,7 +22,7 @@ My **Podcast Pack Agent** turns one podcast episode into a ready-to-post content
 | `FIX=1` | 1.2–1.3 min | sleep only when the gateway really used the free tier |
 | `FIX=2` | **39–44 s** | the 3 model calls are independent, so they now run in parallel |
 
-**Round 2 (Dec 14): the model only read a quarter of each episode.** A new `agent.context` span (`build_context`) records `context.coverage`, the share of the transcript that reaches the prompt. A 12,000-character limit was cutting it. Across **95 real episodes** the agent had already processed, the model saw a **median 26%** of the transcript, and 78 of 95 episodes were under half.
+**Round 2 (Dec 14): the model only read a quarter of each episode.** A new `agent.context` span (`build_context`) records `context.coverage`, the character limit divided by the transcript length. A 12,000-character limit was cutting it. Across **95 real episodes** the agent had already processed, the model saw a **median 26%** of the transcript, and 78 of 95 episodes were under half.
 
 ![coverage](07-context-coverage.png)
 
@@ -44,7 +44,7 @@ Same 9 episodes, `FIX=2` → `FIX=3`, re-run from saved transcripts (`SRC=` mode
 
 Average cost $0.121 → $0.130 (+7%) for 1.7–4.8× more of the episode. Without the cache it would be about $0.175: **67% of all input tokens were cache reads.** Median time 30 → 43 s. The same change is now live in the production agent.
 
-Also in Sentry: a dashboard per release (coverage, run time, cost, cached tokens, invented quotes caught; Seer built four of its five widgets from one prompt) and a metric monitor on `avg(context.coverage) < 0.8` with an email alert, which fired on the old release.
+Also in Sentry: a dashboard per release (coverage, run time, cost, cached tokens, invented quotes caught; Seer built four of its five widgets from one prompt) and a metric monitor on `avg(context.coverage) < 0.8` with an email alert, which fired in an hour that held runs of both releases.
 
 ![after](10-after-cached-waterfall.jpg)
 ![dashboard](12-dashboard.jpg)
