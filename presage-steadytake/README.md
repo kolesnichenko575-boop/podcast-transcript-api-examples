@@ -24,7 +24,7 @@ node steadytake.mjs replay examples/demo-take.samples.jsonl --transcript example
 # open http://localhost:8787
 ```
 
-`replay` streams the numbers the SDK emitted during my demo run (no video is in the repo)
+`replay` streams the numbers the SDK emitted during my demo run (numbers only, no video)
 through the same coaching code and dashboard, at the speed they were recorded, then writes
 the report and label track. The originals from that run are in [examples/](examples/).
 With `--transcript`, the "Out of air" marker quotes the words I was saying when the air ran out
@@ -132,8 +132,8 @@ node tools/validate.mjs examples/demo-take.samples.jsonl examples/demo-take.segm
 | 5. slow breathing again (112–151 s) | 4 | 9.6 /min | 7.3 /min | – |
 
 What this says, honestly:
-- SteadyTake's breath-ins and the SDK's own rate agree within about 2 breaths a minute in
-  every part, and both land near the 6 a minute I was aiming for in part 2. I paced myself
+- In the four parts where the SDK's own rate had settled, SteadyTake's rate is within
+  0.2–2.3 breaths a minute of it, and both land near the 6 a minute I was aiming for in part 2. I paced myself
   by counting in my head, so part 5 is probably me, not the tool.
 - In part 3 the longest stretch of talking with no breath-in was 10 s, and it is the one
   "Out of air" marker in the take (0:56–1:06).
@@ -147,7 +147,7 @@ the chest trace. It is a practice tool, not a measuring instrument.
 
 ## How the demo video was made
 
-**Live take** ([YouTube, 86 s](https://youtu.be/b_5Bgkq9dJM)): one continuous take with an
+**Live take** ([narrated, 2:26](https://youtu.be/s67RkGwI7g4); [silent original, 86 s](https://youtu.be/b_5Bgkq9dJM)): one continuous take with an
 iPhone as the webcam and microphone (Iriun Webcam), `live --record`. The camera part is that
 live recording. The dashboard part is `tools/record_dashboard.mjs` replaying the SDK samples
 saved during that same take, because my screen recording of the session caught a prompt
@@ -185,7 +185,7 @@ lines the two up by the first camera frame.
   key, download its models and count usage; SDK telemetry is **turned off** here with
   `enableTelemetry: false`.
 - **What is stored:** only numbers (timestamps, rates, talking yes/no) in `./takes/` on
-  your disk. No video is copied. Nothing is sent to any other service.
+  your disk. Video is saved only if you pass `--record`. Nothing is sent to any other service.
 - **Retention and deletion:** the files stay until you delete them; delete the
   `./takes/` folder to remove everything.
 - **The example files** in `examples/` are numbers from my own take, published with my consent.
