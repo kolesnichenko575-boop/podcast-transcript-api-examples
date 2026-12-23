@@ -50,7 +50,7 @@ Also in Sentry: a dashboard per release (coverage, run time, cost, cached tokens
 ![dashboard](12-dashboard.jpg)
 ![monitor](13-coverage-monitor.jpg)
 
-Demo video (2:24, narrated with an AI clone of my own voice, ElevenLabs): [`demo-v3.mp4`](demo-v3.mp4) ([captions](demo-v3.srt)) · previous version read by me (87 s): [`demo.mp4`](demo.mp4) · captions only: [`demo-silent.mp4`](demo-silent.mp4) · first version: [`demo-v1.mp4`](demo-v1.mp4) · Write-up on DEV: [My podcast agent read only 26% of a typical episode. Nothing crashed, and Sentry traces caught it.](https://dev.to/kolesnichenko575boop/my-podcast-agent-slept-through-76-of-every-run-sentry-traces-took-it-from-45-minutes-to-40-5g9l)
+Demo video (2:24): [`demo-v3.mp4`](demo-v3.mp4) ([captions](demo-v3.srt)) · previous version (87 s): [`demo.mp4`](demo.mp4) · captions only: [`demo-silent.mp4`](demo-silent.mp4) · first version: [`demo-v1.mp4`](demo-v1.mp4) · Write-up on DEV: [My podcast agent read only 26% of a typical episode. Nothing crashed, and Sentry traces caught it.](https://dev.to/kolesnichenko575boop/my-podcast-agent-slept-through-76-of-every-run-sentry-traces-took-it-from-45-minutes-to-40-5g9l)
 
 ![before](03-before-waterfall.jpg)
 ![parallel](06-parallel-waterfall.jpg)
