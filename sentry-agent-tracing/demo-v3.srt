@@ -1,0 +1,199 @@
+1
+00:00:00,000 --> 00:00:04,331
+My AI agent wrote a blog post about a two-hour podcast.
+
+2
+00:00:04,331 --> 00:00:05,512
+Nothing failed.
+
+3
+00:00:05,512 --> 00:00:07,008
+It looked finished.
+
+4
+00:00:07,008 --> 00:00:10,866
+It had read less than ten percent of the episode.
+
+5
+00:00:12,166 --> 00:00:13,631
+An episode goes in.
+
+6
+00:00:13,631 --> 00:00:22,499
+The agent transcribes it, calls the model three times, and gives me chapters, a blog post, social posts and quotes.
+
+7
+00:00:22,499 --> 00:00:24,966
+In Sentry, every step is a span.
+
+8
+00:00:25,466 --> 00:00:26,606
+The first trace.
+
+9
+00:00:26,606 --> 00:00:28,030
+See the purple bars?
+
+10
+00:00:28,030 --> 00:00:29,740
+That's my agent, asleep.
+
+11
+00:00:29,740 --> 00:00:35,082
+Sixty-five seconds after every model call, left over from an old free plan.
+
+12
+00:00:35,082 --> 00:00:42,133
+I took that out, ran the calls in parallel, and four and a half minutes became about forty seconds.
+
+13
+00:00:42,633 --> 00:00:44,363
+Fast, but still wrong.
+
+14
+00:00:44,363 --> 00:00:46,330
+Look at the input tokens.
+
+15
+00:00:46,330 --> 00:00:48,218
+A twenty-minute episode:
+
+16
+00:00:48,218 --> 00:00:50,499
+about four thousand per call.
+
+17
+00:00:50,499 --> 00:00:51,994
+A two-hour episode:
+
+18
+00:00:51,994 --> 00:00:53,488
+under six thousand.
+
+19
+00:00:53,488 --> 00:00:56,399
+So where did the rest of the show go?
+
+20
+00:00:56,899 --> 00:01:00,632
+I added one span around the code that builds the prompt.
+
+21
+00:01:00,632 --> 00:01:04,364
+It records how much of the transcript reaches the model.
+
+22
+00:01:04,364 --> 00:01:06,097
+For that two-hour episode:
+
+23
+00:01:06,097 --> 00:01:07,897
+zero point zero nine eight.
+
+24
+00:01:09,597 --> 00:01:11,405
+Here is why I never noticed.
+
+25
+00:01:11,405 --> 00:01:13,794
+The old limit didn't cut off the end.
+
+26
+00:01:13,794 --> 00:01:17,862
+It kept the first seconds of every minute and dropped the rest.
+
+27
+00:01:17,862 --> 00:01:22,188
+So the chapters ran to the last minute, and it all looked complete.
+
+28
+00:01:22,688 --> 00:01:25,265
+Then I checked ninety-five episodes.
+
+29
+00:01:25,265 --> 00:01:26,410
+The typical one:
+
+30
+00:01:26,410 --> 00:01:27,770
+twenty-six percent.
+
+31
+00:01:27,770 --> 00:01:29,345
+Seventy-eight of them:
+
+32
+00:01:29,345 --> 00:01:30,133
+under half.
+
+33
+00:01:30,633 --> 00:01:31,196
+The fix:
+
+34
+00:01:31,196 --> 00:01:35,706
+send the whole transcript, but don't pay full price three times.
+
+35
+00:01:35,706 --> 00:01:37,961
+The first call writes the cache.
+
+36
+00:01:37,961 --> 00:01:40,427
+The next two read it, side by side.
+
+37
+00:01:40,427 --> 00:01:44,373
+The cost per episode went from twelve cents to thirteen.
+
+38
+00:01:44,873 --> 00:01:46,801
+Did the output get better?
+
+39
+00:01:46,801 --> 00:01:53,327
+On nine episodes, I counted the names and numbers from the part the old agent never got.
+
+40
+00:01:53,327 --> 00:01:53,846
+Before:
+
+41
+00:01:53,846 --> 00:01:55,923
+five, and that's just noise.
+
+42
+00:01:55,923 --> 00:01:56,368
+After:
+
+43
+00:01:56,368 --> 00:01:58,222
+one hundred thirty-three.
+
+44
+00:01:58,722 --> 00:01:59,853
+It's not perfect.
+
+45
+00:01:59,853 --> 00:02:03,712
+That two-hour episode still gets only forty-seven percent.
+
+46
+00:02:03,712 --> 00:02:09,900
+But now a Sentry monitor watches the number, and emails me if the average drops below eighty.
+
+47
+00:02:09,900 --> 00:02:12,828
+On the old release, it fired within minutes.
+
+48
+00:02:13,328 --> 00:02:16,340
+No errors only means that nothing crashed.
+
+49
+00:02:16,340 --> 00:02:18,706
+So ask your agent one more thing:
+
+50
+00:02:18,706 --> 00:02:20,929
+how much did you actually read?
